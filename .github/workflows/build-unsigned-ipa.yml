@@ -1,0 +1,40 @@
+name: Build Unsigned IPA
+
+# 产出"未签名 IPA"，无需任何证书/描述文件/Team ID。
+# 下载 artifact 后用自己的工具重签即可（Sideloadly / AltStore / iOS App Signer / codesign）。
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode
+        run: xcodebuild -version
+
+      - name: Locate project
+        run: |
+          if [ -f make_unsigned_ipa.sh ]; then
+            echo "ROOT=." >> $GITHUB_ENV
+          elif [ -f GwmKeyiOS/make_unsigned_ipa.sh ]; then
+            echo "ROOT=GwmKeyiOS" >> $GITHUB_ENV
+          else
+            echo "找不到 make_unsigned_ipa.sh" >&2; exit 1
+          fi
+
+      - name: Build unsigned IPA
+        run: |
+          chmod +x "$ROOT/make_unsigned_ipa.sh"
+          "$ROOT/make_unsigned_ipa.sh"
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: GwmKeyiOS-unsigned-IPA
+          path: ${{ env.ROOT }}/GwmKeyiOS-unsigned.ipa
+          if-no-files-found: error

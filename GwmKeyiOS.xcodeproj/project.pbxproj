@@ -1,0 +1,395 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		74488605E782F229236D8205 /* GwmKeyiOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4700B2AE631070FF932A8DF1 /* GwmKeyiOSApp.swift */; };
+		07F7BBD1A3C4280AB75189EC /* Vehicle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C9E8458F9F0E27086E650AB /* Vehicle.swift */; };
+		538727BC25905EB2E6588B48 /* CarStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DF7A09CE431380C8B86A8E0 /* CarStatus.swift */; };
+		B23E3D41523757659DCDC094 /* Command.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA6144D552509627B1DB52BB /* Command.swift */; };
+		18C568BE4610F97484BB18BA /* Account.swift in Sources */ = {isa = PBXBuildFile; fileRef = F36F6FF9D2C44E4CB196DA8C /* Account.swift */; };
+		BD821D577A5BFA4020DCB9D6 /* Endpoints.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9AC3326BE25C56ABD6D3A00 /* Endpoints.swift */; };
+		6A82A891D5E20341CC692074 /* AuthSigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9446C5E01A950743B4E75C00 /* AuthSigner.swift */; };
+		A31AB477047E1DE682EB5CD4 /* AppSigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7478747601A77D446BBEC1A0 /* AppSigner.swift */; };
+		65AD1A6958AA38129096E271 /* GACrypt.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC1AFD816EBEA69E37BC6B7A /* GACrypt.swift */; };
+		7E213909AC106A5D01C5BD9A /* MD5.swift in Sources */ = {isa = PBXBuildFile; fileRef = 501BE1AA01967ADE69D3968D /* MD5.swift */; };
+		4FB2B72C43E2DE05BB6B254C /* TokenStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19B0C65B61481AD7419FF669 /* TokenStore.swift */; };
+		524B99530031F2D2FDFE34AB /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0097AB4A8FB62FB30011CA99 /* APIClient.swift */; };
+		10F01103927D75F15DF664A7 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34D29A7A8F6EE915EA47467F /* LoginView.swift */; };
+		C640C053A63ED915987F18FF /* CarControlView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A01120865FEEA22ED3EDC5A4 /* CarControlView.swift */; };
+		91C6A4D29135201B5B28FA3B /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07161C09870F3110DF3A8B55 /* RootView.swift */; };
+		3330318F91824CB38AF2C903 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CE544CDD0778062AF102A32 /* SettingsView.swift */; };
+		988CE8C2B7D794383064B755 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 245D0490716BD933CDED3E20 /* Theme.swift */; };
+		F43B67D1A5E171CC5FF54E75 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 196A1AA79B2F6CA186E2C2D0 /* Assets.xcassets */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		4700B2AE631070FF932A8DF1 /* GwmKeyiOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GwmKeyiOSApp.swift; sourceTree = "<group>"; };
+		8C9E8458F9F0E27086E650AB /* Vehicle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Vehicle.swift; sourceTree = "<group>"; };
+		7DF7A09CE431380C8B86A8E0 /* CarStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarStatus.swift; sourceTree = "<group>"; };
+		BA6144D552509627B1DB52BB /* Command.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Command.swift; sourceTree = "<group>"; };
+		F36F6FF9D2C44E4CB196DA8C /* Account.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Account.swift; sourceTree = "<group>"; };
+		E9AC3326BE25C56ABD6D3A00 /* Endpoints.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Endpoints.swift; sourceTree = "<group>"; };
+		9446C5E01A950743B4E75C00 /* AuthSigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthSigner.swift; sourceTree = "<group>"; };
+		7478747601A77D446BBEC1A0 /* AppSigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSigner.swift; sourceTree = "<group>"; };
+		BC1AFD816EBEA69E37BC6B7A /* GACrypt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GACrypt.swift; sourceTree = "<group>"; };
+		501BE1AA01967ADE69D3968D /* MD5.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MD5.swift; sourceTree = "<group>"; };
+		19B0C65B61481AD7419FF669 /* TokenStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TokenStore.swift; sourceTree = "<group>"; };
+		0097AB4A8FB62FB30011CA99 /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
+		34D29A7A8F6EE915EA47467F /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
+		A01120865FEEA22ED3EDC5A4 /* CarControlView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarControlView.swift; sourceTree = "<group>"; };
+		07161C09870F3110DF3A8B55 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		7CE544CDD0778062AF102A32 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		245D0490716BD933CDED3E20 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		7C08AAD21C8DCFEC39418F54 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		196A1AA79B2F6CA186E2C2D0 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		B32C03A63952C3F6371B88FA /* GwmKeyiOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = GwmKeyiOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		912ED03B81816E658E33E6F4 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		88932FD6DD0EDC80FBF1C921 = {
+			isa = PBXGroup;
+			children = (
+				9A260421ABA81F625AF9B27A /* GwmKeyiOS */,
+				D71BD8A0B6A6AA54EDBA6454 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		D71BD8A0B6A6AA54EDBA6454 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				B32C03A63952C3F6371B88FA /* GwmKeyiOS.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		9A260421ABA81F625AF9B27A /* GwmKeyiOS */ = {
+			isa = PBXGroup;
+			children = (
+				4700B2AE631070FF932A8DF1 /* GwmKeyiOSApp.swift */,
+				1DB5D785AE82EB5C6E89654A /* Models */,
+				EF8329BE5991554777B22C2D /* Networking */,
+				8845C0A33C1F10B6B2CADD88 /* Features */,
+				CD214883D5A88EBD111E0D5A /* Theme */,
+				0E18AAB34F2DE2FBDA181F76 /* Resources */,
+				7C08AAD21C8DCFEC39418F54 /* Info.plist */,
+			);
+			path = GwmKeyiOS;
+			sourceTree = "<group>";
+		};
+		1DB5D785AE82EB5C6E89654A /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				8C9E8458F9F0E27086E650AB /* Vehicle.swift */,
+				7DF7A09CE431380C8B86A8E0 /* CarStatus.swift */,
+				BA6144D552509627B1DB52BB /* Command.swift */,
+				F36F6FF9D2C44E4CB196DA8C /* Account.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		EF8329BE5991554777B22C2D /* Networking */ = {
+			isa = PBXGroup;
+			children = (
+				E9AC3326BE25C56ABD6D3A00 /* Endpoints.swift */,
+				9446C5E01A950743B4E75C00 /* AuthSigner.swift */,
+				7478747601A77D446BBEC1A0 /* AppSigner.swift */,
+				BC1AFD816EBEA69E37BC6B7A /* GACrypt.swift */,
+				501BE1AA01967ADE69D3968D /* MD5.swift */,
+				19B0C65B61481AD7419FF669 /* TokenStore.swift */,
+				0097AB4A8FB62FB30011CA99 /* APIClient.swift */,
+			);
+			path = Networking;
+			sourceTree = "<group>";
+		};
+		8845C0A33C1F10B6B2CADD88 /* Features */ = {
+			isa = PBXGroup;
+			children = (
+				34D29A7A8F6EE915EA47467F /* LoginView.swift */,
+				A01120865FEEA22ED3EDC5A4 /* CarControlView.swift */,
+				07161C09870F3110DF3A8B55 /* RootView.swift */,
+				7CE544CDD0778062AF102A32 /* SettingsView.swift */,
+			);
+			path = Features;
+			sourceTree = "<group>";
+		};
+		CD214883D5A88EBD111E0D5A /* Theme */ = {
+			isa = PBXGroup;
+			children = (
+				245D0490716BD933CDED3E20 /* Theme.swift */,
+			);
+			path = Theme;
+			sourceTree = "<group>";
+		};
+		0E18AAB34F2DE2FBDA181F76 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				196A1AA79B2F6CA186E2C2D0 /* Assets.xcassets */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		730950AD798A77AD508AA9E2 /* GwmKeyiOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 636D3DAB4110BC0E1C051019 /* Build configuration list for PBXNativeTarget "GwmKeyiOS" */;
+			buildPhases = (
+				0295EE8C5BB37ACDBA97E97B /* Sources */,
+				912ED03B81816E658E33E6F4 /* Frameworks */,
+				75B59901DACB7B64CA58A406 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = GwmKeyiOS;
+			productName = GwmKeyiOS;
+			productReference = B32C03A63952C3F6371B88FA /* GwmKeyiOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		1781F676DEDF5767F3243DB0 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					730950AD798A77AD508AA9E2 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+				};
+			};
+			buildConfigurationList = 4D83AB570DD77D5C067EC072 /* Build configuration list for PBXProject "GwmKeyiOS" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 88932FD6DD0EDC80FBF1C921;
+			productRefGroup = D71BD8A0B6A6AA54EDBA6454 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				730950AD798A77AD508AA9E2 /* GwmKeyiOS */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		75B59901DACB7B64CA58A406 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F43B67D1A5E171CC5FF54E75 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		0295EE8C5BB37ACDBA97E97B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				74488605E782F229236D8205 /* GwmKeyiOSApp.swift in Sources */,
+				07F7BBD1A3C4280AB75189EC /* Vehicle.swift in Sources */,
+				538727BC25905EB2E6588B48 /* CarStatus.swift in Sources */,
+				B23E3D41523757659DCDC094 /* Command.swift in Sources */,
+				18C568BE4610F97484BB18BA /* Account.swift in Sources */,
+				BD821D577A5BFA4020DCB9D6 /* Endpoints.swift in Sources */,
+				6A82A891D5E20341CC692074 /* AuthSigner.swift in Sources */,
+				A31AB477047E1DE682EB5CD4 /* AppSigner.swift in Sources */,
+				65AD1A6958AA38129096E271 /* GACrypt.swift in Sources */,
+				7E213909AC106A5D01C5BD9A /* MD5.swift in Sources */,
+				4FB2B72C43E2DE05BB6B254C /* TokenStore.swift in Sources */,
+				524B99530031F2D2FDFE34AB /* APIClient.swift in Sources */,
+				10F01103927D75F15DF664A7 /* LoginView.swift in Sources */,
+				C640C053A63ED915987F18FF /* CarControlView.swift in Sources */,
+				91C6A4D29135201B5B28FA3B /* RootView.swift in Sources */,
+				3330318F91824CB38AF2C903 /* SettingsView.swift in Sources */,
+				988CE8C2B7D794383064B755 /* Theme.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		D506DB0C488787685A3920DA /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = GwmKeyiOS/Info.plist;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.doubao.gwmkey.ios;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+			};
+			name = Debug;
+		};
+		55EF4D04F98992520C581716 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = GwmKeyiOS/Info.plist;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.doubao.gwmkey.ios;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		689FFBDE3317DFD0522E2DA9 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = GwmKeyiOS/Info.plist;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.doubao.gwmkey.ios;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+			};
+			name = Debug;
+		};
+		4D8EFCBEFC1A8AE87A0E994D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = GwmKeyiOS/Info.plist;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.doubao.gwmkey.ios;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		4D83AB570DD77D5C067EC072 /* Build configuration list for PBXProject "GwmKeyiOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D506DB0C488787685A3920DA /* Debug */,
+				55EF4D04F98992520C581716 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		636D3DAB4110BC0E1C051019 /* Build configuration list for PBXNativeTarget "GwmKeyiOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				689FFBDE3317DFD0522E2DA9 /* Debug */,
+				4D8EFCBEFC1A8AE87A0E994D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 1781F676DEDF5767F3243DB0 /* Project object */;
+}
