@@ -9,6 +9,12 @@ final class APIClient: ObservableObject {
     var signer: BTSigning = DefaultBTSigner()
     @Published var account: Account = Account()
     @Published var lastError: String = ""
+    /// 是否已换取云控令牌（SecToken.ready，30 天免密）
+    @Published var securityTokenReady: Bool = SecurityTokenStore.ready
+    /// 当前绑定车辆（登录后由车辆列表写入，供 generate-token 的 vin 头使用）
+    @Published var boundVin: String = ""
+    /// 当前车牌（query-vehicle-list 返回，APK 用 prof("carPlate")）
+    @Published var boundPlate: String = ""
 
     private let store = TokenStore()
     private let session = URLSession.shared
@@ -79,6 +85,10 @@ final class APIClient: ObservableObject {
     func logout() {
         account = Account()
         store.clear()
+        SecurityTokenStore.clear()
+        securityTokenReady = false
+        boundVin = ""
+        boundPlate = ""
     }
 
     /// gappPost：登录/令牌链路通用请求（对齐 LoginApi.gappPost）
@@ -180,19 +190,125 @@ final class APIClient: ObservableObject {
         return list.compactMap { Vehicle.parse($0) }
     }
 
+    /// 车况（对齐 CarStatus.fetch → signedGet → gtsp）：
+    /// 登录后按 vin 拉取 getLastStatus，主端点失败自动回退 GTSP 备用端点。
+    /// 续航 / 里程 / 四轮胎压 / 经纬度 / 车牌 / 位置全部来自云端真实返回。
     func fetchStatus(vin: String) async throws -> CarStatus {
-        let path = Endpoints.lastStatus + "?vin=" + vin
-        let json = try await request(method: "GET", path: path, body: nil, base: Endpoints.appAPIBase)
-        return CarStatus.parse(json)
+        guard account.isLoggedIn else { throw APIError.notLoggedIn }
+        guard vin.count >= 10 else { throw APIError.noVehicle }
+        let encoded = vin.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? vin
+        let candidates: [(String, String)] = [
+            (Endpoints.gatewayBase, GatewayClient.lastStatusPath),
+            (Endpoints.cloudBase, GatewayClient.lastStatusGtspPath)
+        ]
+        var lastMsg = ""
+        for (base, path) in candidates {
+            do {
+                let url = base + path + "?vin=" + encoded
+                let h = GatewayClient.authHeaders(method: "GET", path: path,
+                                                  suffix: "vin=" + vin, account: account,
+                                                  vin: vin, requestfrom: "h5")
+                let json = try await rawRequest(method: "GET", url: url, body: nil, headers: h)
+                let (ok, msg) = gatewayResult(json)
+                if !ok { lastMsg = msg; continue }
+                var st = CarStatus.parse(json)
+                // 车牌：APK 用 prof("carPlate") 覆盖（车辆列表里带过来的）
+                if st.plateNo == nil, !boundPlate.isEmpty { st = st.with(plateNo: boundPlate) }
+                // 位置：APK LocResolver 用云端经纬度做逆地理，iOS 用 CLGeocoder
+                if let lat = st.latitude, let lng = st.longitude, st.location == nil {
+                    if let name = try? await LocationService.reverse(lat: lat, lng: lng) {
+                        st = st.with(location: name)
+                    }
+                }
+                if st.hasRealData { return st }
+                lastMsg = "无 vehicleStatusInfo（\(msg)）"
+            } catch { lastMsg = error.localizedDescription }
+        }
+        throw APIError.status(lastMsg.isEmpty ? "车况接口无返回" : lastMsg)
     }
 
+    /// 远控指令（对齐 CloudCtrl.doSend）：
+    /// 带 securityToken；返回 551120/551021/551014/308026/550001 时抛 securityPasswordRequired，
+    /// 上层弹「车控密码」换取令牌后自动重试（对齐 WatchActivity.askSecurityPwd / autoRetried）。
     func send(_ command: Command, to vin: String) async throws -> Bool {
-        let body = command.requestBody(vin: vin)
-        let json = try await request(method: "POST", path: Endpoints.remoteCtrl,
-                                     body: body, base: Endpoints.appAPIBase)
-        if let code = json["code"] as? Int { return code == 0 }
-        if let success = json["success"] as? Bool { return success }
-        return true
+        guard account.isLoggedIn else { throw APIError.notLoggedIn }
+        guard vin.count >= 10 else { throw APIError.noVehicle }
+        let overrides: [String?] = command == .openWindow
+            ? command.openWindowFallbacks.map { Optional($0) } : [nil]
+        var lastMsg = ""
+        for override in overrides {
+            let body = command.cloudJSON(vin: vin, cmdBodyOverride: override)
+            var h = GatewayClient.authHeaders(method: "POST", path: GatewayClient.remoteCtrlPath,
+                                              suffix: "json=" + body, account: account, vin: vin)
+            h["securityToken"] = SecurityTokenStore.token
+            let json = try await rawRequest(method: "POST",
+                                            url: Endpoints.gatewayBase + GatewayClient.remoteCtrlPath,
+                                            body: body, headers: h)
+            let (ok, msg) = gatewayResult(json)
+            if ok { return true }
+            if GatewayClient.needsSecurityPassword(msg) { throw APIError.securityPasswordRequired }
+            lastMsg = msg
+            if !msg.contains("551101") { break }   // 仅参数不支持时换下一组
+        }
+        throw APIError.remote(lastMsg.isEmpty ? "指令下发失败" : lastMsg)
+    }
+
+    /// 车控密码换云控令牌（对齐 SecToken.request：native 不可用 → 逐个尝试 8 种 Java AES 变体）
+    /// 成功后令牌存 30 天，之后远控免密（对齐 LIFE_MS=2592000000 / expireTime=2592000）。
+    func exchangeSecurityToken(password: String) async throws {
+        guard account.isLoggedIn else { throw APIError.notLoggedIn }
+        guard !password.isEmpty else { throw APIError.securityToken("密码不能为空") }
+        var lastMsg = "未尝试"
+        for variant in GatewayClient.variants {
+            guard let enc = GatewayClient.variantEncrypt(password: password, variant: variant),
+                  !enc.isEmpty else { continue }
+            let body = "{\"eventType\":1,\"expireTime\":2592000,\"securityPwd\":\"\(enc)\",\"version\":1}"
+            let h = GatewayClient.authHeaders(method: "POST", path: GatewayClient.genTokenPath,
+                                              suffix: "json=" + body, account: account, vin: boundVin)
+            let json: [String: Any]
+            do {
+                json = try await rawRequest(method: "POST",
+                                            url: Endpoints.gatewayBase + GatewayClient.genTokenPath,
+                                            body: body, headers: h)
+            } catch { throw APIError.securityToken("[\(variant)] \(error.localizedDescription)") }
+            let (ok, msg) = gatewayResult(json)
+            if ok {
+                let token = gatewayData(json)
+                if token.count >= 8 {
+                    SecurityTokenStore.save(token)
+                    securityTokenReady = true
+                    return
+                }
+                lastMsg = "返回无令牌（\(msg)）"
+                continue
+            }
+            lastMsg = "[\(variant)] \(msg)"
+            if !msg.contains("格式") { throw APIError.securityToken(lastMsg) }
+        }
+        throw APIError.securityToken(lastMsg)
+    }
+
+    /// 网关业务码判定：code = 000000 / 0 视为成功
+    private func gatewayResult(_ json: [String: Any]) -> (Bool, String) {
+        let code: String
+        if let c = json["code"] as? String { code = c }
+        else if let c = json["code"] as? Int { code = String(c) }
+        else { code = "000000" }
+        if code == "000000" || code == "0" { return (true, "指令已提交") }
+        let desc = json["description"] as? String ?? json["message"] as? String ?? ""
+        return (false, "code \(code) \(desc)".trimmingCharacters(in: .whitespaces))
+    }
+
+    /// generate-token 的成功响应把令牌放在 data（字符串或对象）
+    private func gatewayData(_ json: [String: Any]) -> String {
+        if let s = json["data"] as? String { return s }
+        if let d = json["data"] as? [String: Any] {
+            for k in ["securityToken", "token", "tokenId"] {
+                if let s = d[k] as? String { return s }
+            }
+            return String(describing: d)
+        }
+        return json["securityToken"] as? String ?? ""
     }
 
     // MARK: - 底层请求
@@ -312,6 +428,13 @@ enum APIError: LocalizedError {
     case http(Int, String)
     case network(Error)
     case login(String)
+    case notLoggedIn
+    case noVehicle
+    case status(String)
+    case remote(String)
+    case securityToken(String)
+    /// 云端返回 551120/551021/551014/308026/550001：需要车控密码换令牌
+    case securityPasswordRequired
 
     var errorDescription: String? {
         switch self {
@@ -320,6 +443,12 @@ enum APIError: LocalizedError {
         case .http(let code, let body): return "HTTP \(code): \(String(body.prefix(200)))"
         case .network(let e): return "网络错误: \(e.localizedDescription)"
         case .login(let m): return "登录失败: \(m)"
+        case .notLoggedIn: return "请先在设置里登录"
+        case .noVehicle: return "未绑定车辆"
+        case .status(let m): return "车况获取失败: \(m)"
+        case .remote(let m): return m
+        case .securityToken(let m): return "换取令牌失败: \(m)"
+        case .securityPasswordRequired: return "需要车控密码验证"
         }
     }
 }

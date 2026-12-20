@@ -64,7 +64,61 @@ enum Command: String, CaseIterable, Identifiable {
     /// 下发给云端的操作码（与指令码一致，远端按 operation 字段识别）
     var operationCode: String { rawValue }
 
-    /// 请求体；车窗类指令按安卓端四门位置格式下发
+    /// `CloudCtrl.java` 里明确出现的 controlType；其余为同类命名推断，抓包可校准
+    var controlType: String {
+        switch self {
+        case .engineOn:    return "ENGINE_START"
+        case .engineOff:   return "ENGINE_STOP"
+        case .acOn:        return "AIR_CONDITIONER_START"
+        case .acOff:       return "AIR_CONDITIONER_STOP"
+        case .openWindow:  return "OPEN_WINDOW"
+        case .closeWindow: return "CLOSE_WINDOW"
+        case .openTrunk:   return "OPEN_TRUNK"
+        case .lock:        return "LOCK"
+        case .unlock:      return "UNLOCK"
+        case .whistle:     return "WHISTLE"
+        case .light:       return "FLASH_LIGHT"
+        case .openSunroof: return "OPEN_SUNROOF"
+        case .closeSunroof:return "CLOSE_SUNROOF"
+        }
+    }
+
+    /// `CloudCtrl.doSend` 的 commands[].cmdBody
+    var cmdBody: [String: Any] {
+        switch self {
+        case .engineOn:     return ["operationTime": 900]
+        case .openWindow:   return ["isSelect": true, "leftFront": 4, "leftBack": 4,
+                                    "rightFront": 4, "rightBack": 4]
+        case .closeWindow:  return ["leftFront": 0, "leftBack": 0, "rightFront": 0, "rightBack": 0]
+        default:            return [:]
+        }
+    }
+
+    /// OPEN_WINDOW 参数不被支持（551101）时 CloudCtrl.openWindow 依次重试的三组参数
+    var openWindowFallbacks: [String] {
+        ["{\"leftFront\":4,\"rightBack\":4}",
+         "{\"leftFront\":4,\"leftBack\":4,\"rightFront\":4,\"rightBack\":4}",
+         "{\"isSelect\":true,\"leftFront\":4,\"leftBack\":4,\"rightFront\":4,\"rightBack\":4}"]
+    }
+
+    /// cmdBody 的 JSON 串：顺序必须与 CloudCtrl.doSend 的 JSONObject 一致，
+    /// 因为 bt-auth-sign 把整个 body 拼进签名串。
+    var cmdBodyJSON: String {
+        switch self {
+        case .engineOn:    return "{\"operationTime\":900}"
+        case .openWindow:  return "{\"isSelect\":true,\"leftFront\":4,\"leftBack\":4,\"rightFront\":4,\"rightBack\":4}"
+        case .closeWindow: return "{\"leftFront\":0,\"leftBack\":0,\"rightFront\":0,\"rightBack\":0}"
+        default:           return "{}"
+        }
+    }
+
+    /// 对齐 CloudCtrl.doSend 的完整请求体（固定字段顺序，供签名使用）
+    func cloudJSON(vin: String, cmdBodyOverride: String? = nil) -> String {
+        "{\"vin\":\"\(vin)\",\"seqNo\":\"\(GatewayClient.seqNo())\",\"sendType\":0,"
+        + "\"commands\":[{\"controlType\":\"\(controlType)\",\"cmdBody\":\(cmdBodyOverride ?? cmdBodyJSON)}]}"
+    }
+
+    /// 旧版 operation 请求体保留（兼容 / 诊断用），确保原有接口不丢
     func requestBody(vin: String) -> [String: Any] {
         var body: [String: Any] = [
             "vin": vin,

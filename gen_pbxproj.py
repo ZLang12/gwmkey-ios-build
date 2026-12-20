@@ -47,10 +47,13 @@ SOURCES = [
     ("MD5",    "MD5.swift",          "GRP_NET", True),
     ("TOKEN",  "TokenStore.swift",   "GRP_NET", True),
     ("API",    "APIClient.swift",    "GRP_NET", True),
+    ("GWCLIENT","GatewayClient.swift","GRP_NET", True),
     ("LOGIN",  "LoginView.swift",    "GRP_FEAT", True),
     ("CTRL",   "CarControlView.swift","GRP_FEAT", True),
     ("ROOT",   "RootView.swift",     "GRP_FEAT", True),
     ("SETTINGS","SettingsView.swift", "GRP_FEAT", True),
+    ("SECPWD", "SecurityPasswordView.swift", "GRP_FEAT", True),
+    ("LOCSVC", "LocationService.swift", "GRP_FEAT", True),
     ("THEME",  "Theme.swift",        "GRP_THEME", True),
 ]
 for tag, fn, grp, comp in SOURCES:
@@ -143,8 +146,8 @@ a("\t\t\tsourceTree = \"<group>\";")
 a("\t\t};")
 group_files = {
     "GRP_MODELS": ("Models", ["VEHICLE","STATUS","CMD","ACCOUNT"]),
-    "GRP_NET": ("Networking", ["ENDPT","SIGNER","APPSIGN","GACRYPT","MD5","TOKEN","API"]),
-    "GRP_FEAT": ("Features", ["LOGIN","CTRL","ROOT","SETTINGS"]),
+    "GRP_NET": ("Networking", ["ENDPT","SIGNER","APPSIGN","GACRYPT","MD5","TOKEN","API","GWCLIENT"]),
+    "GRP_FEAT": ("Features", ["LOGIN","CTRL","ROOT","SETTINGS","SECPWD","LOCSVC"]),
     "GRP_THEME": ("Theme", ["THEME"]),
 }
 for gkey, (path, tags) in group_files.items():

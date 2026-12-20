@@ -1,134 +1,222 @@
 import Foundation
 
-/// 车况快照 —— 对应云端 `getLastStatus` 返回的 `vehicleStatusInfo`
-/// 字段名对齐安卓端 CarStatus.Snapshot / CarStatus.java
-/// 另含一组"展示字段"（续航 / 里程 / 胎压 / 位置 / 车牌），
-/// 用于复刻安卓主控界面；云端返回里若有同义字段会自动填入，没有则由 UI 显示占位符。
-struct CarStatus: Codable {
-    let locked: Bool?
-    let windowLeftFront: Int?
-    let windowLeftBack: Int?
-    let windowRightFront: Int?
-    let windowRightBack: Int?
-    let sunroof: Int?
-    let trunkOpen: Bool?
-    let engineOn: Bool?
-    let lightOn: Bool?
-    let horn: Bool?
-    let batteryVoltage: Double?
-    let charging: Bool?
-    let clock: String?
-    let lastUpdate: String?
+/// 车况快照 —— 逐行对齐 APK `com/doubao/gwmkey/CarStatus.java` 的 Snapshot / fill / findInfo / findLatLng。
+///
+/// 云控版主控界面的车牌、定位、续航、里程、四轮胎压全部来自这里（登录后 getLastStatus 真实返回），
+/// 云端没给某字段时 UI 才显示 "--"/占位，不会写死：
+///   里程  mileage
+///   续航  firstNum(preMileage, vehFuelTotDistance, hevRemainMileage, remainViceMileage, batteryPreMileage)
+///   电量  remainElectricPercent / powerBatteryPercent（<=1 视为比例，自动 ×100）
+///   油量  remainOil / 61
+///   胎压  tirePress.{lf,rf,lb,rb}TirePressVal 或 tirePress[] 的 tirePressVal/pressVal/val/pressure（>10 自动 /100 → bar）
+///   引擎  engineSts = ON/OFF，power = 下电
+///   坐标  递归找 longitude/lng/lon 与 latitude/lat（LocResolver 逆地理用）
+struct CarStatus {
+    var locked: Bool?
+    var windowLeftFront: Int?
+    var windowLeftBack: Int?
+    var windowRightFront: Int?
+    var windowRightBack: Int?
+    var sunroof: Int?
+    var trunkOpen: Bool?
+    var engineOn: Bool?
+    var lightOn: Bool?
+    var horn: Bool?
+    var batteryVoltage: Double?
+    var charging: Bool?
+    var clock: String?
+    var lastUpdate: String?
 
-    // 主控界面展示字段
-    let remainingRange: Double?      // 续航 km
-    let odometer: Double?            // 总里程 km
-    let tireFL: Double?              // 左前胎压
-    let tireFR: Double?              // 右前胎压
-    let tireRL: Double?              // 左后胎压
-    let tireRR: Double?              // 右后胎压
-    let location: String?            // 位置名称
-    let plateNo: String?             // 车牌
+    // 主控界面展示字段（真实数据）
+    var remainingRange: Double?      // 续航 km
+    var odometer: Double?            // 总里程 km
+    var tireFL: Double?              // 左前胎压 bar
+    var tireFR: Double?
+    var tireRL: Double?
+    var tireRR: Double?
+    var rangePercent: Double?        // 电量百分比 0...1
+    var fuelPercent: Double?         // 油量 0...1
+    var latitude: Double?
+    var longitude: Double?
+    var location: String?            // 逆地理结果 / 云端位置名
+    var plateNo: String?
 
-    enum CodingKeys: String, CodingKey {
-        case locked
-        case windowLeftFront = "leftFront"
-        case windowLeftBack = "leftBack"
-        case windowRightFront = "rightFront"
-        case windowRightBack = "rightBack"
-        case sunroof
-        case trunkOpen = "trunk"
-        case engineOn = "engineSts"
-        case lightOn = "light"
-        case horn
-        case batteryVoltage = "battery"
-        case charging
-        case clock
-        case lastUpdate = "updateTime"
-        case remainingRange, odometer, tireFL, tireFR, tireRL, tireRR, location, plateNo
+    /// 递归定位 vehicleStatusInfo（对齐 CarStatus.findInfo）
+    static func findInfo(_ obj: Any?, depth: Int = 0) -> [String: Any]? {
+        guard depth <= 6 else { return nil }
+        if let d = obj as? [String: Any] {
+            if let info = d["vehicleStatusInfo"] as? [String: Any] { return info }
+            if d["mileage"] != nil || d["vehFuelTotDistance"] != nil || d["tirePress"] != nil { return d }
+            for (_, v) in d { if let r = findInfo(v, depth: depth + 1) { return r } }
+            return nil
+        }
+        if let s = obj as? String, s.hasPrefix("{") || s.hasPrefix("["),
+           let data = s.data(using: .utf8),
+           let o = try? JSONSerialization.jsonObject(with: data) {
+            return findInfo(o, depth: depth + 1)
+        }
+        if let a = obj as? [Any] {
+            for v in a { if let r = findInfo(v, depth: depth + 1) { return r } }
+        }
+        return nil
     }
 
-    /// 宽松解析：从云端嵌套的 vehicleStatusInfo 中取值
-    static func parse(_ json: [String: Any]) -> CarStatus {
-        var src = json
-        var outer = json
-        if let info = json["vehicleStatusInfo"] as? [String: Any] { src = info }
-        if let data = json["data"] as? [String: Any] {
-            outer = data
-            src = data["vehicleStatusInfo"] as? [String: Any] ?? data
+    /// 对齐 CarStatus.findLatLng：递归找经纬度，返回 (lat, lng)
+    static func findLatLng(_ obj: Any?, depth: Int = 0) -> (Double, Double)? {
+        guard depth <= 4, let d = obj as? [String: Any] else { return nil }
+        let lng = coord(d, ["longitude", "lng", "lon"])
+        let lat = coord(d, ["latitude", "lat"])
+        if let a = lng, let b = lat, abs(a) <= 180, abs(b) <= 90, abs(a) > 0.01 || abs(b) > 0.01 {
+            return (b, a)
         }
-        // 展示字段可能挂在外层（车辆信息）而非 vehicleStatusInfo 里，两处都找
+        for (_, v) in d where v is [String: Any] {
+            if let r = findLatLng(v, depth: depth + 1) { return r }
+        }
+        return nil
+    }
+
+    private static func coord(_ d: [String: Any], _ keys: [String]) -> Double? {
+        for k in keys { if let v = cleanDouble(d[k]) { return v } }
+        return nil
+    }
+
+    /// 对齐 CarStatus.cleanDouble：数字/数字字符串/含数字的字符串
+    static func cleanDouble(_ v: Any?) -> Double? {
+        guard let v else { return nil }
+        if let x = v as? Double, !x.isNaN { return x }
+        if let x = v as? Int { return Double(x) }
+        if let x = v as? NSNumber, !x.doubleValue.isNaN { return x.doubleValue }
+        if let s = v as? String {
+            let t = s.filter { "0123456789.-".contains($0) }
+            if let x = Double(t) { return x }
+        }
+        return nil
+    }
+
+    /// 宽松解析：优先 findInfo 命中的 vehicleStatusInfo，其次外层（车牌/位置常在车辆信息里）
+    static func parse(_ json: [String: Any]) -> CarStatus {
+        let info = findInfo(json["data"] ?? json) ?? findInfo(json) ?? json
+        var st = CarStatus()
         func pick(_ keys: [String]) -> Any? {
             for k in keys {
-                if let v = src[k] { return v }
-                if let v = outer[k] { return v }
+                if let v = info[k] { return v }
                 if let v = json[k] { return v }
-                if let d = src["vehicleStatusInfo"] as? [String: Any], let v = d[k] { return v }
-            }
-            return nil
-        }
-        func i(_ keys: [String]) -> Int? {
-            if let v = pick(keys) {
-                if let x = v as? Int { return x }
-                if let x = v as? Double { return Int(x) }
-                if let x = v as? String { return Int(x) }
-            }
-            return nil
-        }
-        func b(_ keys: [String]) -> Bool? {
-            if let v = pick(keys) {
-                if let x = v as? Bool { return x }
-                if let x = v as? Int { return x != 0 }
-                if let x = v as? String { return x == "1" || x.lowercased() == "true" }
+                if let d = json["data"] as? [String: Any], let v = d[k] { return v }
             }
             return nil
         }
         func d(_ keys: [String]) -> Double? {
-            if let v = pick(keys) {
-                if let x = v as? Double { return x }
-                if let x = v as? Int { return Double(x) }
-                if let x = v as? String { return Double(x.filter { "0123456789.".contains($0) }) }
+            for k in keys { if let v = cleanDouble(info[k]) { return v } }
+            for k in keys { if let v = cleanDouble(pick([k])) { return v } }
+            return nil
+        }
+        func b(_ keys: [String]) -> Bool? {
+            guard let v = pick(keys) else { return nil }
+            if let x = v as? Bool { return x }
+            if let x = v as? Int { return x != 0 }
+            if let s = v as? String {
+                let u = s.uppercased()
+                if u == "ON" || u == "1" || u == "TRUE" { return true }
+                if u == "OFF" || u == "0" || u == "FALSE" { return false }
             }
             return nil
         }
-        func s(_ keys: [String]) -> String? {
-            if let v = pick(keys), let x = v as? String { return x }
-            return nil
+        func i(_ keys: [String]) -> Int? { d(keys).map { Int($0) } }
+        func s(_ keys: [String]) -> String? { pick(keys) as? String }
+
+        st.locked = b(["locked", "doorLockStatus", "lock"])
+        st.windowLeftFront = i(["leftFront", "windowLeftFront"])
+        st.windowLeftBack = i(["leftBack", "windowLeftBack"])
+        st.windowRightFront = i(["rightFront", "windowRightFront"])
+        st.windowRightBack = i(["rightBack", "windowRightBack"])
+        st.sunroof = i(["sunroof", "roof"])
+        st.trunkOpen = b(["trunk", "trunkOpen", "backDoor"])
+        st.engineOn = b(["engineSts", "engineOn", "engine"])
+        st.lightOn = b(["light", "lightOn"])
+        st.horn = b(["horn"])
+        st.batteryVoltage = d(["battery", "batteryVoltage"])
+        st.charging = b(["charging"])
+        st.clock = s(["clock"])
+        st.lastUpdate = s(["updateTime", "lastUpdate"])
+
+        // firstNum：按 APK 的固定顺序取第一个有效续航字段
+        st.remainingRange = d(["preMileage", "vehFuelTotDistance", "hevRemainMileage",
+                               "remainViceMileage", "batteryPreMileage"])
+        st.odometer = d(["mileage", "odometer", "totalMileage", "totalKm", "drivenKm"])
+
+        // pctInt：<=1 视为比例（×100），再折算成 0...1
+        if let p = d(["remainElectricPercent", "powerBatteryPercent"]) {
+            let pct = p <= 1 ? p * 100 : p
+            st.rangePercent = min(max(pct / 100.0, 0), 1)
         }
-        return CarStatus(
-            locked: b(["locked", "doorLockStatus", "lock"]),
-            windowLeftFront: i(["leftFront", "windowLeftFront"]),
-            windowLeftBack: i(["leftBack", "windowLeftBack"]),
-            windowRightFront: i(["rightFront", "windowRightFront"]),
-            windowRightBack: i(["rightBack", "windowRightBack"]),
-            sunroof: i(["sunroof", "roof"]),
-            trunkOpen: b(["trunk", "trunkOpen", "backDoor"]),
-            engineOn: b(["engineSts", "engineOn", "engine"]),
-            lightOn: b(["light", "lightOn"]),
-            horn: b(["horn"]),
-            batteryVoltage: d(["battery", "batteryVoltage"]),
-            charging: b(["charging"]),
-            clock: s(["clock"]),
-            lastUpdate: s(["updateTime", "lastUpdate"]),
-            remainingRange: d(["remainingRange", "remainMileage", "enduranceMileage",
-                               "remainKm", "surplusMileage", "fuelRange", "range"]),
-            odometer: d(["odometer", "totalMileage", "mileage", "totalKm", "drivenKm"]),
-            tireFL: d(["tireFL", "leftFrontTire", "tirePressureLF", "frontLeftTire"]),
-            tireFR: d(["tireFR", "rightFrontTire", "tirePressureRF", "frontRightTire"]),
-            tireRL: d(["tireRL", "leftRearTire", "tirePressureLR", "rearLeftTire"]),
-            tireRR: d(["tireRR", "rightRearTire", "tirePressureRR", "rearRightTire"]),
-            location: s(["location", "locationName", "address", "positionName", "poiName"]),
-            plateNo: s(["plateNo", "plateNumber", "licensePlate", "vehiclePlate", "carNo"])
-        )
+        // fuelPct = remainOil / 61（APK 常量）
+        if let oil = d(["remainOil"]) {
+            st.fuelPercent = min(max(oil / 61.0, 0), 1)
+        }
+
+        // tirePress 对象 / 数组（bar()：>10 自动 /100）
+        if let tp = info["tirePress"] as? [String: Any] {
+            st.tireFL = bar(tp["lfTirePressVal"])
+            st.tireFR = bar(tp["rfTirePressVal"])
+            st.tireRL = bar(tp["lbTirePressVal"])
+            st.tireRR = bar(tp["rbTirePressVal"])
+        } else if let arr = info["tirePress"] as? [Any] {
+            let vals = arr.prefix(4).map { o -> Double? in
+                if let d = o as? [String: Any] {
+                    for k in ["tirePressVal", "pressVal", "val", "pressure"] {
+                        if let v = bar(d[k]) { return v }
+                    }
+                    return nil
+                }
+                return bar(o)
+            }
+            if vals.count > 0 { st.tireFL = vals[0] }
+            if vals.count > 1 { st.tireFR = vals[1] }
+            if vals.count > 2 { st.tireRL = vals[2] }
+            if vals.count > 3 { st.tireRR = vals[3] }
+        }
+        // 兼容平铺命名
+        if st.tireFL == nil { st.tireFL = d(["tireFL", "leftFrontTire", "tirePressureLF", "frontLeftTire"]) }
+        if st.tireFR == nil { st.tireFR = d(["tireFR", "rightFrontTire", "tirePressureRF", "frontRightTire"]) }
+        if st.tireRL == nil { st.tireRL = d(["tireRL", "leftRearTire", "tirePressureLR", "rearLeftTire"]) }
+        if st.tireRR == nil { st.tireRR = d(["tireRR", "rightRearTire", "tirePressureRR", "rearRightTire"]) }
+
+        if let c = findLatLng(json["data"] ?? json) ?? findLatLng(json) {
+            st.latitude = c.0
+            st.longitude = c.1
+        }
+        st.location = s(["location", "locationName", "address", "positionName", "poiName"])
+        st.plateNo = s(["plateNo", "plateNumber", "licensePlate", "vehiclePlate", "carNo"])
+        return st
+    }
+
+    /// 对齐 CarStatus.bar()
+    private static func bar(_ v: Any?) -> Double? {
+        guard var x = cleanDouble(v), x >= 0 else { return nil }
+        if x > 10 { x /= 100.0 }
+        return x
+    }
+
+    func with(plateNo: String? = nil, location: String? = nil) -> CarStatus {
+        var s = self
+        if let plateNo { s.plateNo = plateNo }
+        if let location { s.location = location }
+        return s
+    }
+
+    var hasRealData: Bool {
+        remainingRange != nil || odometer != nil
+        || tireFL != nil || tireFR != nil || tireRL != nil || tireRR != nil
     }
 
     var windowSummary: String {
-        let w = [windowLeftFront, windowLeftBack, windowRightFront, windowRightBack]
-        return w.map { $0.map { "\($0)" } ?? "-" }.joined(separator: " / ")
+        [windowLeftFront, windowLeftBack, windowRightFront, windowRightBack]
+            .map { $0.map { "\($0)" } ?? "-" }.joined(separator: " / ")
     }
 
-    /// 续航进度条占比（按 500km 满量程折算，仅用于视觉呈现）
+    /// 续航进度条占比：优先云端电量/油量百分比，否则按 500km 满量程折算
     var rangeRatio: Double {
+        if let p = rangePercent ?? fuelPercent { return min(max(p, 0), 1) }
         guard let r = remainingRange else { return 0 }
         return min(max(r / 500.0, 0), 1)
     }

@@ -19,10 +19,13 @@
 		7E213909AC106A5D01C5BD9A /* MD5.swift in Sources */ = {isa = PBXBuildFile; fileRef = 501BE1AA01967ADE69D3968D /* MD5.swift */; };
 		4FB2B72C43E2DE05BB6B254C /* TokenStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19B0C65B61481AD7419FF669 /* TokenStore.swift */; };
 		524B99530031F2D2FDFE34AB /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0097AB4A8FB62FB30011CA99 /* APIClient.swift */; };
+		8C14AFA68A8EE877E76352F7 /* GatewayClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = B851D4C1DC89D890B8F90C5A /* GatewayClient.swift */; };
 		10F01103927D75F15DF664A7 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34D29A7A8F6EE915EA47467F /* LoginView.swift */; };
 		C640C053A63ED915987F18FF /* CarControlView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A01120865FEEA22ED3EDC5A4 /* CarControlView.swift */; };
 		91C6A4D29135201B5B28FA3B /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07161C09870F3110DF3A8B55 /* RootView.swift */; };
 		3330318F91824CB38AF2C903 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CE544CDD0778062AF102A32 /* SettingsView.swift */; };
+		31E28BD2457D3D2574F720F4 /* SecurityPasswordView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70EE479937F662086683BB62 /* SecurityPasswordView.swift */; };
+		F00A11402AFE6D3404D956C0 /* LocationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C643D160E786F91FFA57493 /* LocationService.swift */; };
 		988CE8C2B7D794383064B755 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 245D0490716BD933CDED3E20 /* Theme.swift */; };
 		F43B67D1A5E171CC5FF54E75 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 196A1AA79B2F6CA186E2C2D0 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
@@ -40,10 +43,13 @@
 		501BE1AA01967ADE69D3968D /* MD5.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MD5.swift; sourceTree = "<group>"; };
 		19B0C65B61481AD7419FF669 /* TokenStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TokenStore.swift; sourceTree = "<group>"; };
 		0097AB4A8FB62FB30011CA99 /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
+		B851D4C1DC89D890B8F90C5A /* GatewayClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatewayClient.swift; sourceTree = "<group>"; };
 		34D29A7A8F6EE915EA47467F /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
 		A01120865FEEA22ED3EDC5A4 /* CarControlView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarControlView.swift; sourceTree = "<group>"; };
 		07161C09870F3110DF3A8B55 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		7CE544CDD0778062AF102A32 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		70EE479937F662086683BB62 /* SecurityPasswordView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecurityPasswordView.swift; sourceTree = "<group>"; };
+		4C643D160E786F91FFA57493 /* LocationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationService.swift; sourceTree = "<group>"; };
 		245D0490716BD933CDED3E20 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		7C08AAD21C8DCFEC39418F54 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		196A1AA79B2F6CA186E2C2D0 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -112,6 +118,7 @@
 				501BE1AA01967ADE69D3968D /* MD5.swift */,
 				19B0C65B61481AD7419FF669 /* TokenStore.swift */,
 				0097AB4A8FB62FB30011CA99 /* APIClient.swift */,
+				B851D4C1DC89D890B8F90C5A /* GatewayClient.swift */,
 			);
 			path = Networking;
 			sourceTree = "<group>";
@@ -123,6 +130,8 @@
 				A01120865FEEA22ED3EDC5A4 /* CarControlView.swift */,
 				07161C09870F3110DF3A8B55 /* RootView.swift */,
 				7CE544CDD0778062AF102A32 /* SettingsView.swift */,
+				70EE479937F662086683BB62 /* SecurityPasswordView.swift */,
+				4C643D160E786F91FFA57493 /* LocationService.swift */,
 			);
 			path = Features;
 			sourceTree = "<group>";
@@ -223,10 +232,13 @@
 				7E213909AC106A5D01C5BD9A /* MD5.swift in Sources */,
 				4FB2B72C43E2DE05BB6B254C /* TokenStore.swift in Sources */,
 				524B99530031F2D2FDFE34AB /* APIClient.swift in Sources */,
+				8C14AFA68A8EE877E76352F7 /* GatewayClient.swift in Sources */,
 				10F01103927D75F15DF664A7 /* LoginView.swift in Sources */,
 				C640C053A63ED915987F18FF /* CarControlView.swift in Sources */,
 				91C6A4D29135201B5B28FA3B /* RootView.swift in Sources */,
 				3330318F91824CB38AF2C903 /* SettingsView.swift in Sources */,
+				31E28BD2457D3D2574F720F4 /* SecurityPasswordView.swift in Sources */,
+				F00A11402AFE6D3404D956C0 /* LocationService.swift in Sources */,
 				988CE8C2B7D794383064B755 /* Theme.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

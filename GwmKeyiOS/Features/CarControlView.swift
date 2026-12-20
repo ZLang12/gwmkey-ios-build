@@ -1,9 +1,13 @@
 import SwiftUI
+import UIKit
 
-/// 主控界面 —— 按安卓端「哈弗控车」主控页 1:1 复刻布局
-/// 状态栏（云控状态 / 时钟 / 设置）→ 车辆大图卡片 → 续航·里程·胎压 → 底部四大控制键
-/// 蓝牙数字钥匙相关能力不适用于 iOS 云控版，状态徽标语义替换为「云控在线」。
-/// 所有展示字段走 CarStatus / Vehicle 的宽松解析：云端有则显真值，无则显占位。
+/// 主控界面 —— 逐行对齐 APK `com/doubao/gwmkey/watch/WatchMain.java` 的 Canvas 绘制。
+///
+/// 原版以 D=480 的逻辑画布自绘（onDraw → drawBg / hero / drawHeader / drawPlateRegion /
+/// drawStats / drawWire / drawButtons / drawFooter），坐标、字号、颜色、圆角均为常量；
+/// 这里用 GeometryReader 把逻辑坐标按 s = width/480 缩放后绝对定位，
+/// 并复刻 onDraw 的富余高度分配 f = max(0, (h-18)-520)、midDy = 0.45f、bottomDy = f。
+/// Android drawText 的 y 是基线，SwiftUI .position 是中心，按 baseline - 0.34*size 换算。
 struct CarControlView: View {
     @EnvironmentObject var api: APIClient
     let vehicle: Vehicle
@@ -15,235 +19,514 @@ struct CarControlView: View {
     @State private var toast = ""
     @State private var showToast = false
     @State private var showMoreCommands = false
+    /// 底部控制条分页：对齐 WatchMain.page（0 / 1）
+    @State private var page = 0
+    /// 第二页按钮组：0 = PAGE1，1 = PAGE1_CLOUD
+    @AppStorage("secondPageMode") private var secondPageMode = 0
 
-    var body: some View {
-        ZStack(alignment: .bottom) {
-            LinearGradient(
-                colors: [theme.bgTop, theme.bgBottom],
-                startPoint: .top, endPoint: .bottom
-            )
-            .ignoresSafeArea()
+    // 按钮状态：对齐 WatchMain 的 locked / acOn / engineOn，并按需求扩展「点击即变红」
+    @State private var locked = true            // 默认闭锁常亮
+    @State private var acOn = false
+    @State private var engineOn = false
+    @State private var lastAction: String?      // 最近点击的按钮（其余项点击后变红）
+    @State private var showPassword = false
+    @State private var pendingForPassword: Command?
 
-            ScrollView {
-                VStack(spacing: 18) {
-                    headerBar
-                    vehicleCard
-                    statusBoard
-                    controlDock
-                    footnote
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 24)
-            }
-            .refreshable { await refresh() }
+    // MARK: - 反编译常量（逻辑单位，画布宽 480）
 
-            if showToast {
-                Text(toast)
-                    .font(.footnote)
-                    .padding(.horizontal, 20).padding(.vertical, 10)
-                    .background(.black.opacity(0.8))
-                    .foregroundColor(.white)
-                    .cornerRadius(20)
-                    .padding(.bottom, 40)
-                    .transition(.opacity)
-            }
-        }
-        .navigationTitle("")
-        .navigationBarHidden(true)
-        .task { await refresh() }
-        .sheet(isPresented: $showMoreCommands) { moreCommandsSheet }
+    private enum Ink {
+        static let bg          = Color(hex: "#F1F5F8")
+        static let clock       = Color(hex: "#1F2A33")
+        static let date        = Color(hex: "#76838F")
+        static let gear        = Color(hex: "#5B6B7B")
+        static let cardTop     = Color.white
+        static let cardBottom  = Color(hex: "#E7F0F6")
+        static let cardStroke  = Color(hex: "#E2E9EF")
+        static let cardGlow    = Color(hex: "#2F7CF6")
+        static let glyph       = Color(hex: "#566875")
+        static let red         = Color(hex: "#EF5347")
+        static let label       = Color(hex: "#626F7B")
+        static let number      = Color(hex: "#141C24")
+        static let barBg       = Color(hex: "#E7EAEE")
+        static let barA        = Color(hex: "#F2645A")
+        static let barB        = Color(hex: "#D92D20")
+        static let plateStroke = Color(hex: "#D6DDE4")
+        static let locIcon     = Color(hex: "#5F6C78")
+        static let locText     = Color(hex: "#3E4B57")
+        static let wireLine    = Color(hex: "#B7C0C8")
+        static let pillStroke  = Color(hex: "#D9DEE4")
+        static let tireText    = Color(hex: "#222D37")
+        static let dockStroke  = Color(hex: "#E6EAF0")
+        static let dotOn       = Color(hex: "#2F7CF6")
+        static let dotOff      = Color(hex: "#D7DEE5")
+        static let footText    = Color(hex: "#5C6975")
+        static let swipeText   = Color(hex: "#84919D")
+        static let pillText    = Color(hex: "#6E7B88")    // 未连接时文字/图标色 (i3)
+        static let pillEdge    = Color(hex: "#E3E8EE")    // 未连接时描边 (i2)
+        static let pillBlue    = Color(hex: "#0A84FF")    // 已连接时填充/描边
     }
 
-    // MARK: - 顶部状态行
+    private struct Metrics {
+        let s: CGFloat, h: CGFloat, f: CGFloat, midDy: CGFloat, bottomDy: CGFloat
+        init(_ size: CGSize) {
+            s = size.width / 480
+            h = size.height / s
+            f = max(0, (h - 18) - 520)
+            midDy = 0.45 * f
+            bottomDy = f
+        }
+    }
 
-    private var headerBar: some View {
-        HStack(alignment: .top) {
-            HStack(spacing: 6) {
-                Image(systemName: api.account.isLoggedIn ? "cloud.fill" : "cloud.slash.fill")
-                    .font(.system(size: 13, weight: .semibold))
-                Text(api.account.isLoggedIn ? "云控在线" : "未连接")
-                    .font(.system(size: 13, weight: .medium))
-            }
-            .padding(.horizontal, 12).padding(.vertical, 8)
-            .background(.white.opacity(0.85))
-            .cornerRadius(20)
+    private enum TAlign { case left, center, right }
 
-            Spacer()
+    private struct DockItem: Identifiable {
+        let title: String
+        let image: String
+        var command: Command? = nil
+        var isRefresh = false
+        var id: String { title }
+    }
 
-            TimelineView(.periodic(from: Date(), by: 30)) { ctx in
-                VStack(spacing: 2) {
-                    Text(clockString(ctx.date))
-                        .font(.system(size: 30, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                    Text(dateString(ctx.date))
-                        .font(.system(size: 11))
-                        .foregroundColor(.secondary)
+    /// 对齐 WatchMain.page0Items()：engineOn 时第 3 项由「启动」变「熄火」(stop)。
+    /// 空调与启动均为双态开关：command 随当前状态取「开」或「关」，
+    /// 对应 CloudCtrl.acStart/acStop 与 engineStart/engineStop，
+    /// 再点一次会真的下发 AIR_CONDITIONER_STOP / ENGINE_STOP，而不是只恢复颜色。
+    private var page0: [DockItem] {
+        [
+            .init(title: "解锁", image: "ic_unlock", command: .unlock),
+            .init(title: "上锁", image: "ic_lock", command: .lock),
+            engineOn ? .init(title: "熄火", image: "ic_power", command: .engineOff)
+                     : .init(title: "启动", image: "ic_power", command: .engineOn),
+            .init(title: "空调", image: "ic_ac", command: acOn ? .acOff : .acOn),
+        ]
+    }
+
+    private var page1: [DockItem] {
+        secondPageMode == 0
+        ? [
+            .init(title: "鸣笛", image: "ic_horn", command: .whistle),
+            .init(title: "闪灯", image: "ic_light", command: .light),
+            .init(title: "关窗", image: "ic_window", command: .closeWindow),
+            .init(title: "同步", image: "ic_refresh", isRefresh: true),
+        ]
+        : [
+            // PAGE1_CLOUD 的「启动」保持 APK 标题不变，但同样做双态开关
+            .init(title: "启动", image: "ic_power", command: engineOn ? .engineOff : .engineOn),
+            .init(title: "空调", image: "ic_ac", command: acOn ? .acOff : .acOn),
+            .init(title: "开窗", image: "ic_window", command: .openWindow),
+            .init(title: "同步", image: "ic_refresh", isRefresh: true),
+        ]
+    }
+
+    // MARK: - 视图骨架
+
+    var body: some View {
+        GeometryReader { g in
+            let m = Metrics(g.size)
+            ZStack(alignment: .topLeading) {
+                background(m: m)
+                heroCard(m: m)
+                header(m: m)
+                plateRegion(m: m)
+                stats(m: m)
+                wire(m: m)
+                dock(m: m)
+                footer(m: m)
+
+                if showToast {
+                    Text(toast)
+                        .font(.system(size: 12 * m.s))
+                        .padding(.horizontal, 20 * m.s).padding(.vertical, 10 * m.s)
+                        .background(Color.black.opacity(0.8))
+                        .foregroundColor(.white)
+                        .cornerRadius(20 * m.s)
+                        .position(x: 240 * m.s, y: 470 * m.s)
                 }
             }
+            .frame(width: 480 * m.s, height: m.h * m.s)
+            .contentShape(Rectangle())
+            .gesture(swipeGesture(m: m))
+        }
+        .ignoresSafeArea()
+        .navigationTitle("")
+        .navigationBarHidden(true)
+        .task(id: api.account.isLoggedIn) { await refresh() }
+        .sheet(isPresented: $showMoreCommands) { moreCommandsSheet }
+        .sheet(isPresented: $showPassword) {
+            SecurityPasswordView {
+                // 对齐 AnonymousClass7：换令牌成功后 600ms 自动重试挂起的指令
+                toast = "云控已就绪 · 30 天免密"
+                flash()
+                let cmd = pendingForPassword
+                pendingForPassword = nil
+                if let cmd {
+                    Task {
+                        try? await Task.sleep(nanoseconds: 600_000_000)
+                        await run(cmd)
+                    }
+                }
+            }
+        }
+    }
 
-            Spacer()
+    /// 复刻 WatchMain.onTouchEvent：底部控制条内横向位移 >26 触发翻页
+    private func swipeGesture(m: Metrics) -> some Gesture {
+        DragGesture(minimumDistance: 26 * m.s, coordinateSpace: .local)
+            .onEnded { v in
+                guard v.startLocation.y > (380 + m.bottomDy) * m.s else { return }
+                let dx = v.translation.width / m.s
+                if dx < -26 && page == 0 { withAnimation { page = 1 } }
+                else if dx > 26 && page == 1 { withAnimation { page = 0 } }
+            }
+    }
+
+    // MARK: - 精确坐标工具
+
+    private func textWidth(_ str: String, size: CGFloat, bold: Bool, m: Metrics) -> CGFloat {
+        let font = UIFont.systemFont(ofSize: size * m.s, weight: bold ? .bold : .regular)
+        return (str as NSString).size(withAttributes: [.font: font]).width
+    }
+
+    /// Android text(canvas, str, x, baseline, size, color, tf, align, spacing)
+    private func ctext(_ str: String, x: CGFloat, baseline: CGFloat, size: CGFloat,
+                       color: Color, bold: Bool = false, align: TAlign = .left,
+                       dy: CGFloat = 0, m: Metrics) -> some View {
+        let w = textWidth(str, size: size, bold: bold, m: m)
+        let px: CGFloat
+        switch align {
+        case .left:   px = x * m.s + w / 2
+        case .center: px = x * m.s
+        case .right:  px = x * m.s - w / 2
+        }
+        return Text(str)
+            .font(.system(size: size * m.s, weight: bold ? .bold : .regular))
+            .foregroundColor(color)
+            .position(x: px, y: (baseline + dy - 0.34 * size) * m.s)
+    }
+
+    /// Android glyph(canvas, name, cx, cy, size, color)：位图按高度 size 等比缩放，中心定位
+    private func glyph(_ name: String, x: CGFloat, y: CGFloat, size: CGFloat,
+                       color: Color, dy: CGFloat = 0, m: Metrics) -> some View {
+        Image(name)
+            .renderingMode(.template)
+            .resizable()
+            .scaledToFit()
+            .frame(width: size * m.s, height: size * m.s)
+            .foregroundColor(color)
+            .position(x: x * m.s, y: (y + dy) * m.s)
+    }
+
+    // MARK: - drawBg
+
+    private func background(m: Metrics) -> some View {
+        ZStack(alignment: .topLeading) {
+            (theme.dark ? theme.bgTop : Ink.bg)
+                .frame(width: 480 * m.s, height: m.h * m.s)
+            // glow(canvas, 118, 166, 250, 210, #2F7CF6 alpha 24)
+            Ellipse()
+                .fill(RadialGradient(
+                    gradient: Gradient(colors: [Color(hex: "#2F7CF6").opacity(0.094),
+                                                Color(hex: "#2F7CF6").opacity(0.052),
+                                                Color.clear]),
+                    center: .center, startRadius: 0, endRadius: 250 * m.s))
+                .frame(width: 500 * m.s, height: 420 * m.s)
+                .position(x: 118 * m.s, y: 166 * m.s)
+            // glow(canvas, 392, 430, 240, 200, #57B5D0 alpha 20)
+            Ellipse()
+                .fill(RadialGradient(
+                    gradient: Gradient(colors: [Color(hex: "#57B5D0").opacity(0.078),
+                                                Color(hex: "#57B5D0").opacity(0.043),
+                                                Color.clear]),
+                    center: .center, startRadius: 0, endRadius: 240 * m.s))
+                .frame(width: 480 * m.s, height: 400 * m.s)
+                .position(x: 392 * m.s, y: 430 * m.s)
+        }
+        .frame(width: 480 * m.s, height: m.h * m.s)
+    }
+
+    // MARK: - hero(canvas, 0)
+
+    private func heroCard(m: Metrics) -> some View {
+        ZStack(alignment: .topLeading) {
+            // r = (28, 74, 452, 214)，圆角 24，白 → #E7F0F6 线性渐变，描边 #E2E9EF 1.2
+            RoundedRectangle(cornerRadius: 24 * m.s)
+                .fill(LinearGradient(colors: [theme.dark ? theme.card : Ink.cardTop,
+                                              theme.dark ? theme.card : Ink.cardBottom],
+                                     startPoint: .top, endPoint: .bottom))
+                .overlay(RoundedRectangle(cornerRadius: 24 * m.s)
+                    .stroke(Ink.cardStroke, lineWidth: 1.2 * m.s))
+                .frame(width: 424 * m.s, height: 140 * m.s)
+                .position(x: 240 * m.s, y: 144 * m.s)
+            // glow(240, r.bottom-6=208, 215, 42, #2F7CF6 alpha 30..56)
+            Ellipse()
+                .fill(RadialGradient(
+                    gradient: Gradient(colors: [Ink.cardGlow.opacity(0.16), Color.clear]),
+                    center: .center, startRadius: 0, endRadius: 215 * m.s))
+                .frame(width: 430 * m.s, height: 84 * m.s)
+                .position(x: 240 * m.s, y: 208 * m.s)
+            // 车模落地阴影 glow(240, 209.3, 120.96, 12, #2A3A4A alpha 38)
+            Ellipse()
+                .fill(Color(hex: "#2A3A4A").opacity(0.15))
+                .frame(width: 242 * m.s, height: 16 * m.s)
+                .blur(radius: 5 * m.s)
+                .position(x: 240 * m.s, y: 209.3 * m.s)
+            // drawBitmap: 252 宽，高 = 400*252/760 = 132.63，translate(114, 146-66.3)
+            Image("car_model")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 252 * m.s, height: 132.63 * m.s)
+                .position(x: 240 * m.s, y: 146 * m.s)
+        }
+        .compositingGroup()
+        .frame(width: 480 * m.s, height: m.h * m.s)
+    }
+
+    // MARK: - drawHeader
+
+    private func header(m: Metrics) -> some View {
+        // 蓝牙位改云控在线：已登录「云控在线」，未登录「云控不在线」（对应 refreshMain 的登录态）
+        let online = api.account.isLoggedIn
+        let statusText = online ? "云控在线" : "云控不在线"
+        let tw = textWidth(statusText, size: 15, bold: true, m: m) / m.s
+        // r = (46, 19, 71 + measure + 46, 61) → 宽随文字测量变化
+        let pillW = 71 + tw
+        return ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 21 * m.s)
+                .fill(online ? Ink.pillBlue : Color.white)
+                .overlay(RoundedRectangle(cornerRadius: 21 * m.s)
+                    .stroke(online ? Ink.pillBlue : Ink.pillEdge, lineWidth: 1 * m.s))
+                .frame(width: pillW * m.s, height: 42 * m.s)
+                .position(x: (46 + pillW / 2) * m.s, y: 40 * m.s)
+            // 原蓝牙图标位 (77,40) 换成云图标
+            Image(systemName: "cloud.fill")
+                .resizable().scaledToFit()
+                .frame(width: 30 * m.s, height: 24 * m.s)
+                .foregroundColor(online ? .white : Ink.pillText)
+                .position(x: 77 * m.s, y: 40 * m.s)
+            ctext(statusText, x: 101, baseline: 45.4, size: 15,
+                  color: online ? .white : Ink.pillText, bold: true, m: m)
+
+            ctext(clockString(Date()), x: 240, baseline: 42, size: 33,
+                  color: theme.dark ? theme.text : Ink.clock, bold: true, align: .center, m: m)
+            ctext(dateString(Date()), x: 240, baseline: 65, size: 12.5,
+                  color: Ink.date, align: .center, m: m)
 
             Button { showSettings = true } label: {
                 Image("ic_settings")
                     .renderingMode(.template)
-                    .resizable().scaledToFit().frame(width: 20, height: 20)
-                    .foregroundColor(theme.text)
-                    .padding(9)
-                    .background(theme.card.opacity(0.9))
-                    .clipShape(Circle())
+                    .resizable().scaledToFit()
+                    .frame(width: 32 * m.s, height: 32 * m.s)
+                    .foregroundColor(Ink.gear)
             }
             .buttonStyle(.plain)
+            .frame(width: 48 * m.s, height: 48 * m.s)
+            .position(x: 428 * m.s, y: 40 * m.s)
         }
+        .frame(width: 480 * m.s, height: m.h * m.s)
     }
 
-    // MARK: - 车辆大图卡片
+    // MARK: - drawPlateRegion
 
-    private var vehicleCard: some View {
-        VStack(spacing: 0) {
-            ZStack {
-                theme.card
-                Image(theme.hero)          // APK 皮肤素材：哈弗大狗 2022 款
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(maxWidth: .infinity, maxHeight: 168)
-            }
-            .frame(height: 168)
-            .clipped()
+    private func plateRegion(m: Metrics) -> some View {
+        let dy = m.midDy
+        let f2 = dy + 24
+        let maxScale = min(1.0, max(0.62, (f2 - 2) / 35))
+        let f3 = f2 / 2 + 214
+        let plate = plateText
+        let region = locationText
+        let pSize = 22 * maxScale
+        let plateW = textWidth(plate, size: pSize, bold: true, m: m) / m.s + 28 * maxScale
+        let regionW = textWidth(region, size: pSize, bold: true, m: m) / m.s
 
-            HStack {
-                Text(plateText)
-                    .font(.system(size: 15, weight: .bold))
-                    .padding(.horizontal, 14).padding(.vertical, 6)
-                    .background(.white)
-                    .cornerRadius(7)
-                    .shadow(color: .black.opacity(0.06), radius: 3, y: 1)
-                Spacer()
-                HStack(spacing: 4) {
-                    Image("ic_location")
-                        .renderingMode(.template)
-                        .resizable().scaledToFit().frame(width: 14, height: 14)
-                    Text(locationText).font(.system(size: 13, weight: .medium))
-                }
-                .foregroundColor(theme.text.opacity(0.7))
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(.white.opacity(0.7))
+        return ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 7 * maxScale * m.s)
+                .fill(Color.white)
+                .overlay(RoundedRectangle(cornerRadius: 7 * maxScale * m.s)
+                    .stroke(Ink.plateStroke, lineWidth: max(1, 1.1 * maxScale) * m.s))
+                .frame(width: plateW * m.s, height: 35 * maxScale * m.s)
+                .position(x: (72 + plateW / 2) * m.s, y: f3 * m.s)
+            ctext(plate, x: 72 + 14 * maxScale, baseline: f3 + pSize * 0.36,
+                  size: pSize, color: Ink.number, bold: true, m: m)
+
+            // text(canvas, fitWidth, BTN_Y=408, ..., Align.RIGHT)
+            ctext(region, x: 408, baseline: f3 + pSize * 0.36,
+                  size: pSize, color: theme.dark ? theme.text : Ink.locText,
+                  bold: true, align: .right, m: m)
+            glyph("ic_location",
+                  x: 408 - regionW - 8 * maxScale - 12 * maxScale,
+                  y: f3, size: 24 * maxScale,
+                  color: theme.dark ? theme.text.opacity(0.7) : Ink.locIcon, m: m)
         }
-        .background(.white)
-        .cornerRadius(18)
-        .shadow(color: .black.opacity(0.05), radius: 10, y: 4)
+        .frame(width: 480 * m.s, height: m.h * m.s)
     }
 
-    // MARK: - 车况区：续航 / 里程 / 俯视车形 + 四角胎压
+    // MARK: - drawStats
 
-    private var statusBoard: some View {
-        HStack(alignment: .top, spacing: 8) {
-            VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("续航").font(.system(size: 12)).foregroundColor(.secondary)
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(rangeText)
-                            .font(.system(size: 42, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                        Text("km").font(.system(size: 14)).foregroundColor(.secondary)
-                    }
-                    GeometryReader { g in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(Color(.systemGray5)).frame(height: 6)
-                            Capsule().fill(Color(hex: "#F2604C"))
-                                .frame(width: max(6, g.size.width * (status?.rangeRatio ?? 0)), height: 6)
-                        }
-                    }
-                    .frame(height: 6)
-                    .padding(.top, 4)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("里程").font(.system(size: 12)).foregroundColor(.secondary)
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(odometerText)
-                            .font(.system(size: 27, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                        Text("km").font(.system(size: 12)).foregroundColor(.secondary)
-                    }
-                }
+    private func stats(m: Metrics) -> some View {
+        let dy = m.midDy
+        let range = rangeText
+        let odo = odometerText
+        let rangeW = textWidth(range, size: 58, bold: true, m: m) / m.s
+        let odoW = textWidth(odo, size: 31, bold: true, m: m) / m.s
+        let ratio = min(1, max(0, status?.rangeRatio ?? 0))
+        let txt = theme.dark ? theme.text : Ink.number
+
+        return ZStack(alignment: .topLeading) {
+            ctext("续航", x: 40, baseline: 252, size: 17.5,
+                  color: Ink.label, dy: dy, m: m)
+            ctext(range, x: 38, baseline: 304, size: 58,
+                  color: txt, bold: true, dy: dy, m: m)
+            ctext("km", x: 38 + rangeW + 7, baseline: 300, size: 17,
+                  color: Ink.label, bold: true, dy: dy, m: m)
+
+            // 进度条 (40,317)-(225,326)
+            RoundedRectangle(cornerRadius: 4.5 * m.s)
+                .fill(Ink.barBg)
+                .frame(width: 185 * m.s, height: 9 * m.s)
+                .position(x: (40 + 92.5) * m.s, y: (321.5 + dy) * m.s)
+            if ratio > 0.02 {
+                let w = 185 * ratio
+                RoundedRectangle(cornerRadius: 4.5 * m.s)
+                    .fill(LinearGradient(colors: [Ink.barA, Ink.barB],
+                                         startPoint: .leading, endPoint: .trailing))
+                    .frame(width: w * m.s, height: 9 * m.s)
+                    .position(x: (40 + w / 2) * m.s, y: (321.5 + dy) * m.s)
+                Circle().fill(Color(hex: "#E23A2E").opacity(0.2))
+                    .frame(width: 12 * m.s, height: 12 * m.s)
+                    .position(x: (40 + w) * m.s, y: (321.5 + dy) * m.s)
+                Circle().fill(Color(hex: "#E23A2E"))
+                    .frame(width: 6.4 * m.s, height: 6.4 * m.s)
+                    .position(x: (40 + w) * m.s, y: (321.5 + dy) * m.s)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
 
-            tirePressureDiagram
+            ctext("里程", x: 40, baseline: 352, size: 17.5,
+                  color: Ink.label, dy: dy, m: m)
+            ctext(odo, x: 38, baseline: 386, size: 31,
+                  color: txt, bold: true, dy: dy, m: m)
+            ctext("km", x: 38 + odoW + 7, baseline: 382, size: 16,
+                  color: Ink.label, bold: true, dy: dy, m: m)
         }
-        .padding(.vertical, 6)
+        .frame(width: 480 * m.s, height: m.h * m.s)
     }
 
-    private var tirePressureDiagram: some View {
-        ZStack {
-            // 俯视车形：直接复用 APK 的 assets/car_top.png
+    // MARK: - drawWire
+
+    private func wire(m: Metrics) -> some View {
+        let dy = m.midDy
+        let width: CGFloat = 160 * (230.0 / 484.0)      // car_top.png 230×484
+        let f: CGFloat = 350 - width / 2
+        let tireX = [f - 70, 8 + f + width, f - 70, 8 + f + width]
+        let tireY = [238 + 0.235 * 160, 238 + 0.235 * 160,
+                     238 + 0.785 * 160, 238 + 0.785 * 160]
+        return ZStack(alignment: .topLeading) {
+            // drawBitmap(carTop, (f,238)-(f+width,398))，PorterDuff SRC_IN #5F6C78
             Image("car_top")
                 .renderingMode(.template)
-                .resizable().scaledToFit()
-                .frame(width: 78, height: 148)
-                .foregroundColor(theme.text.opacity(0.45))
+                .resizable()
+                .scaledToFit()
+                .frame(width: width * m.s, height: 160 * m.s)
+                .foregroundColor(theme.dark ? theme.text.opacity(0.55) : Ink.locIcon)
+                .position(x: (f + width / 2) * m.s, y: (238 + 80 + dy) * m.s)
 
-            tireBubble(status?.tireFL, x: 4, y: 26)
-            tireBubble(status?.tireFR, x: 196, y: 26)
-            tireBubble(status?.tireRL, x: 4, y: 158)
-            tireBubble(status?.tireRR, x: 196, y: 158)
-        }
-        .frame(width: 200, height: 184)
-    }
+            ForEach(0..<4, id: \.self) { idx in
+                let px = tireX[idx]
+                let cy = tireY[idx]
+                let left = idx == 0 || idx == 2
+                // 引导线：左侧 (f4+62 → f-1)，右侧 (f4 → f+width+1)
+                Path { p in
+                    let x0 = left ? px + 62 : px
+                    let x1 = left ? f - 1 : f + width + 1
+                    p.move(to: CGPoint(x: x0 * m.s, y: (cy + dy) * m.s))
+                    p.addLine(to: CGPoint(x: x1 * m.s, y: (cy + dy) * m.s))
+                }
+                .stroke(Ink.wireLine, lineWidth: 1.3 * m.s)
 
-    private func tireBubble(_ v: Double?, x: CGFloat, y: CGFloat) -> some View {
-        Text(v.map { String(format: "%.2f", $0) } ?? "--")
-            .font(.system(size: 12, weight: .semibold, design: .rounded))
-            .monospacedDigit()
-            .padding(.horizontal, 8).padding(.vertical, 5)
-            .background(.white)
-            .cornerRadius(14)
-            .shadow(color: .black.opacity(0.07), radius: 3, y: 1)
-            .position(x: x + 22, y: y)
-    }
+                // pill(f4, f2-15, 62, 30)：白底、圆角 15、描边 #D9DEE4
+                RoundedRectangle(cornerRadius: 15 * m.s)
+                    .fill(Color.white)
+                    .overlay(RoundedRectangle(cornerRadius: 15 * m.s)
+                        .stroke(Ink.pillStroke, lineWidth: 0.9 * m.s))
+                    .frame(width: 62 * m.s, height: 30 * m.s)
+                    .position(x: (px + 31) * m.s, y: (cy + dy) * m.s)
 
-    // MARK: - 底部四大控制键
-
-    private var controlDock: some View {
-        HStack(spacing: 0) {
-            DockButton(image: "ic_unlock", ink: theme.text, title: "解锁", busy: pending == .unlock) {
-                Task { await run(.unlock) }
-            }
-            DockButton(image: "ic_lock", ink: theme.text, title: "上锁", busy: pending == .lock) {
-                Task { await run(.lock) }
-            }
-            DockButton(image: "ic_power", ink: theme.text, title: "启动", busy: pending == .engineOn) {
-                Task { await run(.engineOn) }
-            }
-            DockButton(image: "ic_ac", ink: theme.text, title: "空调", busy: pending == .acOn) {
-                Task { await run(.acOn) }
+                ctext(tireString(idx), x: px + 31, baseline: cy + 21.3,
+                      size: 17.5, color: Ink.tireText, bold: true,
+                      align: .center, dy: dy, m: m)
             }
         }
-        .padding(.vertical, 12)
-        .background(theme.card)
-        .cornerRadius(34)
-        .shadow(color: .black.opacity(0.07), radius: 12, y: 4)
-        .padding(.top, 4)
+        .frame(width: 480 * m.s, height: m.h * m.s)
     }
 
-    private var footnote: some View {
-        VStack(spacing: 6) {
+    // MARK: - drawButtons + drawFooter
+
+    private func dock(m: Metrics) -> some View {
+        let dy = m.bottomDy
+        let items = page == 0 ? page0 : page1
+        return ZStack(alignment: .topLeading) {
+            // r = (56, 408, 424, 494)，圆角 43
+            RoundedRectangle(cornerRadius: 43 * m.s)
+                .fill(theme.dark ? theme.card : Color.white)
+                .overlay(RoundedRectangle(cornerRadius: 43 * m.s)
+                    .stroke(Ink.dockStroke, lineWidth: 1.2 * m.s))
+                .frame(width: 368 * m.s, height: 86 * m.s)
+                .position(x: 240 * m.s, y: (451 + dy) * m.s)
+
+            ForEach(items.indices, id: \.self) { i in
+                let item = items[i]
+                let cx = 120 + CGFloat(i) * 80
+                // 对齐 WatchMain.drawButtons：stop / ac&&acOn / lock&&locked 用 RED；
+                // 并按需求扩展：其余按钮点击后也变红（lastAction）
+                let ink = isOn(item) ? Ink.red : Ink.glyph
+                Button { tap(item) } label: {
+                    ZStack {
+                        Image(item.image)
+                            .renderingMode(.template)
+                            .resizable().scaledToFit()
+                            .frame(width: 56 * m.s, height: 56 * m.s)
+                            .foregroundColor(ink)
+                        if item.command != nil && pending == item.command {
+                            ProgressView().scaleEffect(0.7)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+                // onTouchEvent 热区：x ∈ [cx-40, cx+40]，y ∈ [BTN_Y, BTN_Y+BTN_H]
+                .frame(width: 80 * m.s, height: 86 * m.s)
+                .position(x: cx * m.s, y: (451 + dy) * m.s)
+            }
+        }
+        .frame(width: 480 * m.s, height: m.h * m.s)
+    }
+
+    private func footer(m: Metrics) -> some View {
+        let dy = m.bottomDy
+        let foot = api.lastError.isEmpty ? "云控版 · 车况以云端返回为准" : api.lastError
+        let footColor = api.lastError.isEmpty ? (theme.dark ? theme.text.opacity(0.7) : Ink.footText) : Color.red
+        return ZStack(alignment: .topLeading) {
+            // drawFooter: foot 有内容 → 居中 12px；点击可进入完整指令面板
             Button { showMoreCommands = true } label: {
-                Text("更多云控指令 ›").font(.system(size: 12)).foregroundColor(.secondary)
+                Text(foot)
+                    .font(.system(size: 12 * m.s))
+                    .foregroundColor(footColor)
+                    .lineLimit(1)
             }
             .buttonStyle(.plain)
-            Text("云控版 · 哈弗大狗 2022 款素材 · 车况以云端返回为准")
-                .font(.system(size: 10))
-                .foregroundColor(Color(.tertiaryLabel))
-            if !api.lastError.isEmpty {
-                Text(api.lastError).font(.caption2).foregroundColor(.red)
+            .position(x: 240 * m.s, y: (520 + dy - 0.34 * 12) * m.s)
+
+            // 原版 foot 为空时才画「左滑」+ 圆点（y=516）；iOS 上移到 foot 上方一行
+            ctext(page == 0 ? "左滑" : "右滑", x: 229, baseline: 502,
+                  size: 11.5, color: Ink.swipeText, align: .right, dy: dy, m: m)
+            ForEach(0..<2, id: \.self) { i in
+                Circle()
+                    .fill(i == page ? Ink.dotOn : Ink.dotOff)
+                    .frame(width: 5.6 * m.s, height: 5.6 * m.s)
+                    .position(x: (240 + CGFloat(i) * 11) * m.s, y: (498 + dy) * m.s)
             }
         }
+        .frame(width: 480 * m.s, height: m.h * m.s)
     }
 
-    // MARK: - 完整指令面板（保留原 13 个云控指令）
+    // MARK: - 完整指令面板（保留 13 个云控指令）
 
     private var moreCommandsSheet: some View {
         NavigationStack {
@@ -291,6 +574,16 @@ struct CarControlView: View {
         guard let o = status?.odometer else { return "--" }
         return String(format: "%.0f", o)
     }
+    private func tireString(_ i: Int) -> String {
+        let v: Double?
+        switch i {
+        case 0: v = status?.tireFL
+        case 1: v = status?.tireFR
+        case 2: v = status?.tireRL
+        default: v = status?.tireRR
+        }
+        return v.map { String(format: "%.2f", $0) } ?? "--"
+    }
     private func clockString(_ d: Date) -> String {
         let f = DateFormatter(); f.dateFormat = "HH:mm"; return f.string(from: d)
     }
@@ -299,9 +592,59 @@ struct CarControlView: View {
         f.dateFormat = "M月d日 EEEE"; return f.string(from: d)
     }
 
+    // MARK: - 按钮状态（对齐 WatchMain.onTouchEvent + drawButtons）
+
+    private func isOn(_ item: DockItem) -> Bool {
+        if item.title == "熄火" { return true }                 // stop 恒 RED
+        // 开启类指令下发中即时变红（乐观预览）；关闭类保持当前红并显示进度，
+        // 真实关闭成功后由 applyState 把状态置回 false，颜色才恢复。
+        if let c = item.command, pending == c,
+           c == .engineOn || c == .acOn { return true }
+        if item.title == "上锁" { return locked }               // 默认闭锁常亮
+        if item.title == "空调" { return acOn }
+        if item.title == "启动" { return engineOn }
+        if let c = item.command, pending == c { return true }  // 其他指令下发中变红
+        return lastAction == item.id                            // 其他点击了会变红
+    }
+
+    /// 对齐 WatchMain.onTouchEvent → onCommand：只在云端受理后才提交本地状态。
+    /// 下发期间由 pending 让图标即时变红并显示进度；失败或被要求车控密码时不改状态，
+    /// 因此「变红」与「恢复颜色」都对应真实下发的开启/关闭指令。
+    private func tap(_ item: DockItem) {
+        lastAction = item.id
+        Task {
+            if let cmd = item.command {
+                await run(cmd)
+            } else if item.isRefresh {
+                await refresh()
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                if lastAction == item.id { lastAction = nil }
+            }
+        }
+    }
+
+    /// 云端返回 code=000000/0 后才把按钮状态切到目标值（applyState）。
+    /// 避免「点开变红但没下发」「点关只恢复颜色却没下发关闭指令」的假状态。
+    private func applyState(_ cmd: Command) {
+        switch cmd {
+        case .unlock:      locked = false
+        case .lock:        locked = true
+        case .engineOn:    engineOn = true
+        case .engineOff:   engineOn = false
+        case .acOn:        acOn = true
+        case .acOff:       acOn = false
+        default: break
+        }
+    }
+
     // MARK: - 网络动作
 
     private func refresh() async {
+        // 未登录不请求车况：主控显示占位，状态胶囊显示「云控不在线」
+        guard api.account.isLoggedIn, vehicle.vin.count >= 10 else {
+            status = nil
+            return
+        }
         do { status = try await api.fetchStatus(vin: vehicle.vin) }
         catch { /* 错误在 APIClient.lastError 中展示 */ }
     }
@@ -310,7 +653,18 @@ struct CarControlView: View {
         pending = cmd
         do {
             let ok = try await api.send(cmd, to: vehicle.vin)
-            toast = ok ? "\(cmd.label) 指令已下发" : "\(cmd.label) 下发失败"
+            if ok {
+                applyState(cmd)                 // 真实受理后才变红 / 恢复颜色
+                toast = "\(cmd.label) 指令已下发"
+            } else {
+                toast = "\(cmd.label) 下发失败"
+            }
+        } catch APIError.securityPasswordRequired {
+            // 云端要车控密码：弹输入，换取令牌后自动重试（远程启动典型路径）
+            // 此时不下发状态，重试成功后由 applyState 提交
+            pendingForPassword = cmd
+            showPassword = true
+            toast = "需要车控密码验证"
         } catch {
             toast = error.localizedDescription
         }
@@ -325,31 +679,5 @@ struct CarControlView: View {
             try? await Task.sleep(nanoseconds: 2_000_000_000)
             withAnimation { showToast = false }
         }
-    }
-}
-
-// MARK: - 底部单个控制键
-struct DockButton: View {
-    let image: String
-    let ink: Color
-    let title: String
-    let busy: Bool
-    let action: () -> Void
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: 5) {
-                ZStack {
-                    Image(image)          // APK assets/icons 原版图标
-                        .renderingMode(.template)
-                        .resizable().scaledToFit().frame(width: 30, height: 30)
-                        .foregroundColor(ink)
-                    if busy { ProgressView().scaleEffect(0.8) }
-                }
-                Text(title).font(.system(size: 10)).foregroundColor(.secondary)
-            }
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 }
