@@ -45,6 +45,17 @@ struct SecurityPasswordView: View {
                     Text(message).font(.footnote).foregroundColor(.red)
                         .multilineTextAlignment(.center).padding(.horizontal)
                 }
+                // 换取失败时展示每个加密变体的服务端完整返回，便于定位 551101
+                if !api.tokenDiag.isEmpty {
+                    ScrollView {
+                        Text(api.tokenDiag)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundColor(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxHeight: 100)
+                    .padding(.horizontal, 32)
+                }
 
                 Button {
                     Task { await exchange() }

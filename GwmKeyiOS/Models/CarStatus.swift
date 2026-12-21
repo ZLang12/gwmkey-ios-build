@@ -75,6 +75,24 @@ struct CarStatus {
         return nil
     }
 
+    /// 递归在任意嵌套层找车牌字符串（车牌常在 vehicleInfo / vehicle 子对象里）
+    static func findStringRecursive(_ obj: Any?, keys: [String], depth: Int = 0) -> String? {
+        guard depth <= 6 else { return nil }
+        if let d = obj as? [String: Any] {
+            for k in keys {
+                if let v = d[k] as? String, !v.isEmpty { return v }
+            }
+            for (_, v) in d { if let r = findStringRecursive(v, keys: keys, depth: depth + 1) { return r } }
+        } else if let a = obj as? [Any] {
+            for v in a { if let r = findStringRecursive(v, keys: keys, depth: depth + 1) { return r } }
+        } else if let s = obj as? String, s.hasPrefix("{"),
+                  let data = s.data(using: .utf8),
+                  let o = try? JSONSerialization.jsonObject(with: data) {
+            return findStringRecursive(o, keys: keys, depth: depth + 1)
+        }
+        return nil
+    }
+
     private static func coord(_ d: [String: Any], _ keys: [String]) -> Double? {
         for k in keys { if let v = cleanDouble(d[k]) { return v } }
         return nil
@@ -186,7 +204,10 @@ struct CarStatus {
             st.longitude = c.1
         }
         st.location = s(["location", "locationName", "address", "positionName", "poiName"])
-        st.plateNo = s(["plateNo", "plateNumber", "licensePlate", "vehiclePlate", "carNo"])
+        // 车牌字段各版本命名不一，APK 侧对应 prof("carPlate")；补 licenseNumber 等真实字段
+        st.plateNo = s(["licenseNumber", "plateNo", "plateNumber", "licensePlate",
+                        "vehiclePlate", "carPlate", "carNo", "plate", "licenseNum"])
+            ?? findStringRecursive(json, keys: ["licenseNumber", "carPlate", "plateNo", "plateNumber", "licensePlate"])
         return st
     }
 

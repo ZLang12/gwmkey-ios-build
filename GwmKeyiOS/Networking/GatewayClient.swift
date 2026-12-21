@@ -89,6 +89,8 @@ enum GatewayClient {
     // MARK: - 车控密码 AES 加密（SecToken.VARIANTS）
 
     /// AES_KEY = {24,18,121,53,117,30,5,39,36,110,42,72,63,1,12,109}（SecToken.java 常量）
+    /// 已核实：这正是 com.sapp.CryptoTool 的 static field "a"（<clinit> fill-array-data），
+    /// native 的 aesEncryptStringWithBase64(md5Hex, key) 用的就是这把 key。
     private static let aesKey: [UInt8] = [24, 18, 121, 53, 117, 30, 5, 39, 36, 110, 42, 72, 63, 1, 12, 109]
 
     /// 对齐 SecToken.variantEncrypt(str, variant)，返回 Base64(NO_WRAP)

@@ -15,6 +15,8 @@ final class APIClient: ObservableObject {
     @Published var boundVin: String = ""
     /// 当前车牌（query-vehicle-list 返回，APK 用 prof("carPlate")）
     @Published var boundPlate: String = ""
+    /// 换取令牌逐步诊断：记录每个加密变体的服务端完整返回，便于真机定位 551101
+    @Published var tokenDiag: String = ""
 
     private let store = TokenStore()
     private let session = URLSession.shared
@@ -338,10 +340,16 @@ final class APIClient: ObservableObject {
     func exchangeSecurityToken(password: String) async throws {
         guard account.isLoggedIn else { throw APIError.notLoggedIn }
         guard !password.isEmpty else { throw APIError.securityToken("密码不能为空") }
+        tokenDiag = ""
         var lastMsg = "未尝试"
-        for variant in GatewayClient.variants {
+        // ecb_p5 已核实与 APK native（CryptoTool.aesEncryptStringWithBase64）算法一致，优先尝试
+        let order = ["ecb_p5"] + GatewayClient.variants.filter { $0 != "ecb_p5" }
+        for variant in order {
             guard let enc = GatewayClient.variantEncrypt(password: password, variant: variant),
-                  !enc.isEmpty else { continue }
+                  !enc.isEmpty else {
+                tokenDiag += "[\(variant)] 加密为空\n"
+                continue
+            }
             let body = "{\"eventType\":1,\"expireTime\":2592000,\"securityPwd\":\"\(enc)\",\"version\":1}"
             let h = GatewayClient.authHeaders(method: "POST", path: GatewayClient.genTokenPath,
                                               suffix: "json=" + body, account: account, vin: boundVin)
@@ -350,13 +358,21 @@ final class APIClient: ObservableObject {
                 json = try await rawRequest(method: "POST",
                                             url: Endpoints.gatewayBase + GatewayClient.genTokenPath,
                                             body: body, headers: h)
-            } catch { throw APIError.securityToken("[\(variant)] \(error.localizedDescription)") }
+            } catch {
+                let line = "[\(variant)] 网络错误：\(error.localizedDescription)"
+                tokenDiag += line + "\n"
+                lastMsg = line
+                continue
+            }
             let (ok, msg) = gatewayResult(json)
+            // 记录每个变体的完整服务端返回（不截断），供设置页诊断查看
+            tokenDiag += "[\(variant)] code=\(gatewayCode(json)) \(gatewayFullMsg(json))\n"
             if ok {
                 let token = gatewayData(json)
                 if token.count >= 8 {
                     SecurityTokenStore.save(token)
                     securityTokenReady = true
+                    tokenDiag += "✅ 换取成功（\(variant)）\n"
                     return
                 }
                 lastMsg = "返回无令牌（\(msg)）"
@@ -366,6 +382,22 @@ final class APIClient: ObservableObject {
             if !msg.contains("格式") { throw APIError.securityToken(lastMsg) }
         }
         throw APIError.securityToken(lastMsg)
+    }
+
+    /// 网关业务码（不做判定，仅用于诊断展示）
+    private func gatewayCode(_ json: [String: Any]) -> String {
+        if let c = json["code"] as? String { return c }
+        if let c = json["code"] as? Int { return String(c) }
+        if let c = json["code"] as? NSNumber { return c.stringValue }
+        return "?"
+    }
+
+    /// 服务端完整描述（优先 message，其次 description/msg），不截断
+    private func gatewayFullMsg(_ json: [String: Any]) -> String {
+        let msg = json["message"] as? String ?? json["description"] as? String
+            ?? json["msg"] as? String ?? ""
+        if msg.isEmpty, let raw = json["raw"] as? String { return String(raw.prefix(300)) }
+        return msg
     }
 
     /// 网关业务码判定：code = 000000 / 0 视为成功

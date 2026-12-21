@@ -68,9 +68,12 @@ struct CarControlView: View {
 
     private struct Metrics {
         let s: CGFloat, h: CGFloat, f: CGFloat, midDy: CGFloat, bottomDy: CGFloat
-        init(_ size: CGSize) {
+        /// top/bottom 为安全区 inset（状态栏 / home 指示条）。
+        /// 背景用全屏 Metrics(top:0,bottom:0) 铺满；内容用带安全区的 Metrics 避开状态栏。
+        init(_ size: CGSize, top: CGFloat = 0, bottom: CGFloat = 0) {
             s = size.width / 480
-            h = size.height / s
+            let usableH = size.height - top - bottom
+            h = max(520, usableH / s)
             f = max(0, (h - 18) - 520)
             midDy = 0.45 * f
             bottomDy = f
@@ -122,28 +125,34 @@ struct CarControlView: View {
 
     var body: some View {
         GeometryReader { g in
-            let m = Metrics(g.size)
+            // 背景用全屏尺寸铺满（含状态栏/home 区），内容用安全区尺寸避开状态栏
+            let full = Metrics(g.size)
+            let m = Metrics(g.size, top: g.safeAreaInsets.top, bottom: g.safeAreaInsets.bottom)
+            let topInset = g.safeAreaInsets.top
             ZStack(alignment: .topLeading) {
-                background(m: m)
-                heroCard(m: m)
-                header(m: m)
-                plateRegion(m: m)
-                stats(m: m)
-                wire(m: m)
-                dock(m: m)
-                footer(m: m)
+                background(m: full)
+                ZStack(alignment: .topLeading) {
+                    heroCard(m: m)
+                    header(m: m)
+                    plateRegion(m: m)
+                    stats(m: m)
+                    wire(m: m)
+                    dock(m: m)
+                    footer(m: m)
 
-                if showToast {
-                    Text(toast)
-                        .font(.system(size: 12 * m.s))
-                        .padding(.horizontal, 20 * m.s).padding(.vertical, 10 * m.s)
-                        .background(Color.black.opacity(0.8))
-                        .foregroundColor(.white)
-                        .cornerRadius(20 * m.s)
-                        .position(x: 240 * m.s, y: 470 * m.s)
+                    if showToast {
+                        Text(toast)
+                            .font(.system(size: 12 * m.s))
+                            .padding(.horizontal, 20 * m.s).padding(.vertical, 10 * m.s)
+                            .background(Color.black.opacity(0.8))
+                            .foregroundColor(.white)
+                            .cornerRadius(20 * m.s)
+                            .position(x: 240 * m.s, y: 470 * m.s)
+                    }
                 }
+                .frame(width: 480 * m.s, height: m.h * m.s)
+                .offset(y: topInset)
             }
-            .frame(width: 480 * m.s, height: m.h * m.s)
             .contentShape(Rectangle())
             .gesture(swipeGesture(m: m))
         }

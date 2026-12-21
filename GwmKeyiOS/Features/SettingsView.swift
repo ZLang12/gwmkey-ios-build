@@ -214,13 +214,21 @@ struct SettingsView: View {
         }
         if let v = vehicle, !v.vin.isEmpty {
             do {
-                _ = try await api.fetchStatus(vin: v.vin)
+                let st = try await api.fetchStatus(vin: v.vin)
                 lines.append("车况接口: 成功")
+                if let p = st.plateNo, !p.isEmpty {
+                    lines.append("车况车牌: \(p)")
+                }
             } catch {
                 lines.append("车况接口: 失败 · \(error.localizedDescription)")
             }
         }
         lines.append("蓝牙: 不适用（iOS 云控版）")
+        // 换取令牌逐步诊断：点过「换取」后这里会显示每个加密变体的服务端完整返回
+        if !api.tokenDiag.isEmpty {
+            lines.append("── 令牌换取诊断 ──")
+            lines.append(contentsOf: api.tokenDiag.split(separator: "\n").map(String.init))
+        }
         diagnosis = lines
     }
 }
