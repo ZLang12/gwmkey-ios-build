@@ -47,11 +47,16 @@ enum MD5 {
                 else if i < 32 { f = (d & b) | (~d & c); g = (5 * i + 1) % 16 }
                 else if i < 48 { f = b ^ c ^ d; g = (3 * i + 5) % 16 }
                 else { f = c ^ (b | ~d); g = (7 * i) % 16 }
-                let tmp = d
-                d = c
-                c = b
-                b = b &+ ((a &+ f &+ k[i] &+ m[g]) &<< s[i])
-                a = tmp
+            let tmp = d
+            d = c
+            c = b
+            // MD5 需要「循环左移」(rotate left)：移出的高位补到低位。
+            // 注意 Swift 的 &<< 是 masking left shift（丢弃高位、低位补 0），不是循环移位，
+            // 曾导致 EVP_BytesToKey 派生出错误 AES 密钥，服务端解不开 body 返回 code=-6。
+            let sum = a &+ f &+ k[i] &+ m[g]
+            let rotated = (sum &<< s[i]) | (sum >> (32 - s[i]))
+            b = b &+ rotated
+            a = tmp
             }
             a0 = a0 &+ a; b0 = b0 &+ b; c0 = c0 &+ c; d0 = d0 &+ d
         }
