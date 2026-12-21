@@ -23,54 +23,97 @@ final class APIClient: ObservableObject {
         if let saved = store.load() { account = saved }
     }
 
-    // MARK: - 登录链路（对齐 LoginApi.gappPost）
+    // MARK: - 登录链路（逐行对齐 LoginApi.gappPost / LoginApi.login）
 
     /// 1. 发送短信验证码
     ///    Android: gappPost("/api-guser/v5/user/login-sms/send",
-    ///              gaEncrypt("{\"phone\":..,\"flag\":\"LOGIN\"}", 2), "", "", "", "", "", true)
+    ///              gaEncrypt("{\"phone\":..,\"flag\":\"LOGIN\"}", 2), ..., true)
+    ///    安卓会检查 code=0/000000 与 message，这里同样检查，避免业务失败被当成「已发送」。
     func sendSms(phone: String) async throws {
         let plain = "{\"phone\":\"\(esc(phone))\",\"flag\":\"LOGIN\"}"
         let body = GACrypt.encrypt(plain, mode: 2)
-        _ = try await gappPost(path: "/api-guser/v5/user/login-sms/send",
-                               encBody: body, gToken: "", authorization: "", ssoId: "", beanId: "")
+        let json = try await gappPost(path: "/api-guser/v5/user/login-sms/send",
+                                       encBody: body, gToken: "", authorization: "", ssoId: "", beanId: "")
+        guard gappOK(json) else { throw APIError.login("发送验证码失败：" + gappErrMsg(json)) }
     }
 
-    /// 2. 短信登录 → ssoId/ssoToken/gToken/beanId → SSO → navinfo → token/submit
+    /// 2. 短信登录 → data(userId/beanId/ssoToken/gToken) → SSO → navinfo → token/submit
+    ///
+    /// 关键点（与安卓 LoginApi.login 一致）：
+    /// - 先判业务 code，失败直接把服务端 message/description 抛出来（原来是统一误报「缺少 ssoId/ssoToken」）；
+    /// - 从 `data` 取字段，data 为 `G_A(...)` 字符串时先 gaDecrypt；
+    /// - **ssoId 实际是 data.userId**（安卓 optString("userId") 当 ssoId 用）。
     func smsLogin(phone: String, code: String) async throws -> Account {
         let plain = "{\"code\":\"\(esc(code))\",\"phone\":\"\(esc(phone))\",\"deviceToken\":\"\"}"
         let encBody = GACrypt.encrypt(plain, mode: 2)
         let json = try await gappPost(path: "/api-guser/v5/user/sms-login",
-                                      encBody: encBody, gToken: "", authorization: "", ssoId: "", beanId: "")
+                                       encBody: encBody, gToken: "", authorization: "", ssoId: "", beanId: "")
 
-        var acc = Account.parse(json)
-        acc.phone = phone
-
-        guard !acc.ssoId.isEmpty, !acc.ssoToken.isEmpty else {
-            throw APIError.login("短信登录响应缺少 ssoId/ssoToken")
+        guard gappOK(json) else {
+            throw APIError.login("短信登录被拒绝：" + gappErrMsg(json))
+        }
+        guard let data = gappDataObject(json) else {
+            throw APIError.login("短信登录响应没有 data（" + gappErrMsg(json) + "）")
         }
 
-        // 数据可能是 G_A(...) 加密字符串，尝试解密后重新解析
-        acc = enrich(acc, from: json)
+        // 安卓：ssoId = data.userId；ssoToken = data.ssoToken；gToken = data.gToken
+        let ssoId = str(data, ["userId", "ssoId", "ssoid", "uid"])
+        let ssoToken = str(data, ["ssoToken", "ssoTk"])
+        guard !ssoId.isEmpty, !ssoToken.isEmpty else {
+            let keys = data.keys.compactMap { $0 as? String }.sorted().joined(separator: ",")
+            throw APIError.login("短信登录 data 缺少 userId/ssoToken（返回字段：\(keys)）")
+        }
+
+        var acc = enrich(Account.parse(json), from: json)
+        acc.phone = phone
+        acc.ssoId = ssoId
+        acc.ssoToken = ssoToken
+        acc.beanId = str(data, ["beanId"])
+        // 安卓 Profile.saveAccountFull 的第一个参数（Profile.userId）就是 beanId，
+        // CloudCtrl / SecToken 的 beanId 头取 Account.userId()，所以两者必须一致。
+        acc.userId = acc.beanId
+        acc.gToken = str(data, ["gToken"])
+        acc.tspToken = str(data, ["tspToken", "gToken"])
+        acc.accessToken = str(data, ["accessToken", "token"])
+        acc.tokenId = str(data, ["tokenId", "tspToken"])
+        acc.deviceToken = str(data, ["deviceToken"])
 
         // 3. SSO 登录换取 accessToken
         let ssoBody = "{\"appType\":0,\"deviceId\":\"\(Endpoints.deviceId)\",\"phone\":\"\(esc(phone))\",\"ssoId\":\"\(esc(acc.ssoId))\",\"ssoToken\":\"\(esc(acc.ssoToken))\"}"
         let ssoURL = Endpoints.gatewayBase + Endpoints.ssoLogin
         let ssoJSON = try await rawRequest(method: "POST", url: ssoURL, body: ssoBody,
-                                           headers: ssoLoginHeaders(beanId: acc.beanId))
-        let ssoAcc = Account.parse(ssoJSON)
-        if !ssoAcc.accessToken.isEmpty { acc.accessToken = ssoAcc.accessToken }
-        if !ssoAcc.beanId.isEmpty { acc.beanId = ssoAcc.beanId }
-        if acc.accessToken.isEmpty {
-            throw APIError.login("loginSSOAccount 未返回 accessToken")
+                                           headers: ssoLoginHeaders(beanId: acc.beanId, body: ssoBody))
+        guard gappOK(ssoJSON) else {
+            throw APIError.login("SSO 登录失败：" + gappErrMsg(ssoJSON))
+        }
+        guard let ssoData = gappDataObject(ssoJSON) else {
+            throw APIError.login("loginSSOAccount 响应没有 data")
+        }
+        // 安卓 optNonEmpty：新值优先，空则沿用旧值
+        acc.accessToken = optNonEmpty(str(ssoData, ["accessToken", "token"]), acc.accessToken)
+        acc.ssoId = optNonEmpty(str(ssoData, ["ssoId", "ssoid"]), acc.ssoId)
+        acc.beanId = optNonEmpty(str(ssoData, ["beanId"]), acc.beanId)
+        acc.ssoToken = optNonEmpty(str(ssoData, ["ssoToken", "ssoTk"]), acc.ssoToken)
+        acc.tokenId = optNonEmpty(str(ssoData, ["tokenId"]), acc.tokenId)
+        acc.userId = acc.beanId
+        guard !acc.accessToken.isEmpty, !acc.beanId.isEmpty else {
+            throw APIError.login("loginSSOAccount 未返回 accessToken/beanId（\(gappErrMsg(ssoJSON))）")
         }
 
-        // 4. navinfo token（尽力而为，失败不阻断）
-        if let navinfo = try? await fetchNavinfoToken(phone: phone, ssoId: acc.ssoId, ssoToken: acc.ssoToken),
-           !navinfo.isEmpty {
-            acc.navinfoId = navinfo
+        // 4. navinfo token（安卓视为必需；这里失败只记录诊断，不阻断登录）
+        do {
+            let navinfo = try await fetchNavinfoToken(phone: phone, ssoId: acc.ssoId, ssoToken: acc.ssoToken)
+            if !navinfo.isEmpty {
+                acc.navinfoId = navinfo
+                acc.tokenId = navinfo      // 网关头 tokenId 就取这个值
+            } else {
+                lastError = "GW.M.APP_LOGIN 未返回 tokenId（车况/远控可能受限）"
+            }
+        } catch {
+            lastError = "GW.M.APP_LOGIN 失败：\(error.localizedDescription)"
         }
 
-        // 5. token/submit（安卓此处 body 为明文 JSON）
+        // 5. token/submit（安卓此处 body 为明文 JSON，仍走 gappPost 带 appSign）
         let submitBody = "{\"jgToken\":\"\",\"beanId\":\"\(esc(acc.beanId))\",\"navinfoId\":\"\(esc(acc.navinfoId))\",\"tspToken\":\"\(esc(acc.accessToken))\"}"
         _ = try? await gappPost(path: "/api-guser/v1/token/submit", encBody: submitBody,
                                 gToken: acc.gToken, authorization: acc.accessToken,
@@ -115,13 +158,16 @@ final class APIClient: ObservableObject {
             "beanId": beanId,
             "NoteId": Endpoints.noteId,
             "Sign": sign,
-            "User-Agent": Endpoints.userAgent
+            "User-Agent": Endpoints.userAgent,
+            "Accept-Encoding": "identity"
         ]
         return try await rawRequest(method: "POST", url: url, body: encBody, headers: h)
     }
 
-    /// loginSSOAccount 请求头（对齐 LoginApi.login：业务头 + btSignHeaders）
-    private func ssoLoginHeaders(beanId: String) -> [String: String] {
+    /// loginSSOAccount 请求头（逐行对齐 LoginApi.login + GwmCrypto.btSignHeaders）
+    /// 与安卓的差异曾在于：键名 `sys`（不是 system）、`brand=10`（不是 GWM）、
+    /// User-Agent okhttp/4.2.2，以及 bt 签名必须用完整 PATH + "json=" + body。
+    private func ssoLoginHeaders(beanId: String, body: String) -> [String: String] {
         let url = Endpoints.gatewayBase + Endpoints.ssoLogin
         var h: [String: String] = [
             "Accept": "application/json",
@@ -133,17 +179,45 @@ final class APIClient: ObservableObject {
             "enterPriseId": "CC01",
             "operatorRole": "0",
             "rs": "2",
-            "system": "app-android",
+            "sys": "app-android",
             "vin": "",
             "cVer": "2.2.3",
             "appId": Endpoints.appIdGw,
-            "brand": "GWM",
+            "brand": "10",
             "Content-Type": "application/json",
-            "User-Agent": Endpoints.userAgent
+            "User-Agent": Endpoints.userAgent,
+            "Accept-Encoding": "identity"
         ]
-        let bt = signer.headers(for: "POST", path: url, body: nil, token: nil)
-        for (k, v) in bt where k.hasPrefix("bt-auth-") { h[k] = v }
+
+        // GwmCrypto.btSignHeaders("POST", url, body)
+        let ts = String(Int64(Date().timeIntervalSince1970 * 1000))
+        let nonce = String(GatewayClient.sha256Hex(
+            "\(DispatchTime.now().uptimeNanoseconds)\(UInt64.random(in: 0...UInt64.max))").prefix(16))
+        let raw = "POST" + javaURLPath(url)
+            + "bt-auth-appkey:" + GatewayClient.appKey
+            + "bt-auth-nonce:" + nonce
+            + "bt-auth-timestamp:" + ts
+            + "json=" + body
+            + GatewayClient.secret32
+        let encoded = GatewayClient.javaURLEncode(raw)
+            .replacingOccurrences(of: "+", with: "")
+            .replacingOccurrences(of: "%20", with: "")
+            .replacingOccurrences(of: "%0A", with: "")
+            .replacingOccurrences(of: "%09", with: "")
+            .replacingOccurrences(of: "%0D", with: "")
+        h["bt-auth-appkey"] = GatewayClient.appKey
+        h["bt-auth-timestamp"] = ts
+        h["bt-auth-sign"] = GatewayClient.sha256Hex(encoded)
+        h["bt-auth-nonce"] = nonce
         return h
+    }
+
+    /// Java new URL(s).getPath() + split("/") 后拼回全部非空段（完整 PATH）
+    private func javaURLPath(_ s: String) -> String {
+        let noQuery = s.split(separator: "?").first.map(String.init) ?? s
+        let path = URL(string: noQuery)?.path ?? noQuery
+        let parts = path.split(separator: "/").filter { !$0.isEmpty }
+        return parts.isEmpty ? "/" : "/" + parts.joined(separator: "/")
     }
 
     /// navinfo token（对齐 LoginApi.fetchNavinfoToken）
@@ -158,20 +232,20 @@ final class APIClient: ObservableObject {
             "phone": phone, "appType": 0, "ssoTk": ssoToken
         ]
         let headerObj: [String: Any] = [
-            "brandType": "GWM", "cVer": "2.2.3", "fn": "GW.M.APP_LOGIN",
+            "brandType": "gwm", "cVer": "2.2.3", "fn": "GW.M.APP_LOGIN",
             "fv": "0202", "mobileId": Endpoints.deviceId, "osType": "Android:MI 5X",
-            "osVer": "8.1.0", "rs": "2", "ts": ts, "tk": "", "ver": "1.0"
+            "osVer": "8.1.0", "rs": "2", "ts": ts, "tk": "", "v": "1.0"
         ]
         let pObj: [String: Any] = ["body": bodyObj, "header": headerObj]
-        let pStr = jsonCompact(pObj)
-        let pEncoded = pStr.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? pStr
+        // Java URLEncoder.encode(p, "UTF-8")：空格 -> "+"，其余非字母数字 -> %XX
+        let pEncoded = GatewayClient.javaURLEncode(jsonCompact(pObj))
         let url = "\(Endpoints.carAPIBase)/tsp/v1/proxy/navinfo/GW.M.APP_LOGIN?p=\(pEncoded)"
 
         let h: [String: String] = [
-            "ver": "1.0", "cid": Endpoints.deviceId, "client": "phone", "sign": "",
+            "v": "1.0", "cid": Endpoints.deviceId, "client": "phone", "sign": "",
             "time": String(Int64(Date().timeIntervalSince1970 * 1000)),
             "ckey": "ea49a50f914b8d38af1c84809d302683", "protocolVer": "2.1.2",
-            "token": "", "brandType": "GWM"
+            "token": "", "brandType": "GWM", "Accept-Encoding": "identity"
         ]
         let json = try await rawRequest(method: "GET", url: url, body: nil, headers: h)
         if let b = json["body"] as? [String: Any] { return b["tokenId"] as? String ?? "" }
@@ -372,7 +446,58 @@ final class APIClient: ObservableObject {
         }
     }
 
-    // MARK: - 工具
+    // MARK: - 工具（对齐 LoginApi.ok / dataObject / errMsg / optNonEmpty）
+
+    /// 业务码：code = 0 / "0" / "000000" 视为成功（安卓 LoginApi.ok）
+    private func gappOK(_ json: [String: Any]) -> Bool {
+        if let c = json["code"] as? String { return c == "0" || c == "000000" }
+        if let c = json["code"] as? Int { return c == 0 }
+        if let c = json["code"] as? NSNumber { return c.intValue == 0 }
+        if let ok = json["successful"] as? Bool { return ok }
+        return false
+    }
+
+    /// 服务端真实错误：优先 message，其次 description，附带 code，便于真机直接看到原因
+    private func gappErrMsg(_ json: [String: Any]) -> String {
+        let code: String
+        if let c = json["code"] as? String { code = c }
+        else if let c = json["code"] as? Int { code = String(c) }
+        else if let c = json["code"] as? NSNumber { code = c.stringValue }
+        else { code = "?" }
+        let msg = json["message"] as? String ?? json["description"] as? String
+            ?? json["msg"] as? String ?? ""
+        let raw = json["raw"] as? String ?? ""
+        let tail = raw.isEmpty ? "" : "｜响应：" + String(raw.prefix(120))
+        return "code=\(code) \(msg)\(tail)".trimmingCharacters(in: .whitespaces)
+    }
+
+    /// 对齐 LoginApi.dataObject：data 为对象直接返回；为字符串时先 gaDecrypt 再按 JSON 解析；
+    /// 也兼容顶层直接带字段的响应。
+    private func gappDataObject(_ json: [String: Any]) -> [String: Any]? {
+        if let d = json["data"] as? [String: Any] { return d }
+        if let ds = json["data"] as? String {
+            var t = ds
+            if t.hasPrefix("G_A("), let dec = GADecrypt.decrypt(t) { t = dec }
+            if t.trimmingCharacters(in: .whitespaces).hasPrefix("{"),
+               let d = t.data(using: .utf8),
+               let obj = try? JSONSerialization.jsonObject(with: d),
+               let dict = obj as? [String: Any] { return dict }
+        }
+        // 兼容顶层直接返回 userId/ssoToken 等字段
+        if json["userId"] != nil || json["ssoToken"] != nil || json["ssoId"] != nil { return json }
+        return nil
+    }
+
+    /// 宽松取字符串字段（兼容 NSNumber 型 id）
+    private func str(_ json: [String: Any], _ keys: [String]) -> String {
+        for k in keys {
+            if let v = json[k] as? String { return v }
+            if let v = json[k] as? NSNumber { return v.stringValue }
+        }
+        return ""
+    }
+
+    private func optNonEmpty(_ a: String, _ b: String) -> String { a.isEmpty ? b : a }
 
     private func esc(_ s: String) -> String {
         s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")

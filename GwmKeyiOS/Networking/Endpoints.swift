@@ -28,7 +28,7 @@ enum Endpoints {
     static let appIdGw       = "097a7099af30d960"            // SSO 登录头 appId（APP_ID_GW）
     static let deviceId      = "81a79612dcf2453b9643da8c31cb2a7d"
     static let noteId        = "145765423214576567716671"
-    static let userAgent     = "okhttp/4.9.3"                // 与安卓 Version.userAgent 对齐（可抓包校准）
+    static let userAgent     = "okhttp/4.2.2"                // LoginApi.gappPost / SSO 实测值（反编译确认）
 }
 
 /// 请求签名协议 —— 可插拔。
