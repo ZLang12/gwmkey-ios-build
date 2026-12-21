@@ -26,7 +26,8 @@ enum MD5 {
         let bitLen = UInt64(msg.count) * 8
         msg.append(0x80)
         while msg.count % 64 != 56 { msg.append(0) }
-        for i in stride(from: 7, through: 0, by: -1) {
+        // MD5 要求 64 位长度按【小端】追加（低字节在前），写成大端会导致非空输入 MD5 全错
+        for i in 0..<8 {
             msg.append(UInt8((bitLen >> UInt64(i * 8)) & 0xff))
         }
 
