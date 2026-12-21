@@ -271,16 +271,22 @@ final class APIClient: ObservableObject {
         guard account.isLoggedIn else { throw APIError.notLoggedIn }
         guard vin.count >= 10 else { throw APIError.noVehicle }
         let encoded = vin.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? vin
-        let candidates: [(String, String)] = [
-            (Endpoints.gatewayBase, GatewayClient.lastStatusPath),
-            (Endpoints.cloudBase, GatewayClient.lastStatusGtspPath)
+        // 对齐 APK CarStatus.request 的尝试顺序：v3full → v4 → GTSP
+        // (base, 完整path, 签名用path, 签名suffix)
+        let v4Path = "/mabdm/app-vehicle-aggregation/api/v4/vehicle/latest/status/" + encoded
+        let candidates: [(String, String, String, String)] = [
+            (Endpoints.gatewayBase, GatewayClient.lastStatusPath + "?vin=" + encoded,
+             GatewayClient.lastStatusPath, "vin=" + vin),
+            (Endpoints.gatewayBase, v4Path, v4Path, ""),
+            (Endpoints.cloudBase, GatewayClient.lastStatusGtspPath + "?vin=" + encoded,
+             GatewayClient.lastStatusGtspPath, "vin=" + vin)
         ]
         var lastMsg = ""
-        for (base, path) in candidates {
+        for (base, fullPath, signPath, suffix) in candidates {
             do {
-                let url = base + path + "?vin=" + encoded
-                let h = GatewayClient.authHeaders(method: "GET", path: path,
-                                                  suffix: "vin=" + vin, account: account,
+                let url = base + fullPath
+                let h = GatewayClient.authHeaders(method: "GET", path: signPath,
+                                                  suffix: suffix, account: account,
                                                   vin: vin, requestfrom: "h5")
                 let json = try await rawRequest(method: "GET", url: url, body: nil, headers: h)
                 let (ok, msg) = gatewayResult(json)

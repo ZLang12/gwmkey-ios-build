@@ -32,14 +32,15 @@ struct Vehicle: Codable, Identifiable, Hashable {
             return nil
         }
         return Vehicle(
+            // 对齐 APK LoginApi：车牌字段是 licenseNumber，车型是 commonModelName/showBrandName/brandName
             vin: s(["vin", "vinCode"]) ?? "",
             modelCode: s(["vehicleModelCode", "modelCode", "vehicleModel"]),
-            modelName: s(["vehicleName", "modelName", "vehicleAlias"]),
+            modelName: s(["commonModelName", "showBrandName", "brandName", "vehicleName", "modelName", "vehicleAlias"]),
             color: s(["color", "bodyColor", "vehicleColor"]),
             colorName: s(["colorName", "vehicleColorName"]),
             beanId: s(["beanId"]),
             isDefault: dict["isDefault"] as? Bool ?? dict["defaultVehicle"] as? Bool,
-            plateNo: s(["plateNo", "plateNumber", "licensePlate", "vehiclePlate", "carNo", "plate"]),
+            plateNo: s(["licenseNumber", "plateNo", "plateNumber", "licensePlate", "vehiclePlate", "carNo", "plate"]),
             location: s(["location", "locationName", "address", "positionName", "poiName"])
         )
     }

@@ -150,7 +150,9 @@ struct CarControlView: View {
         .ignoresSafeArea()
         .navigationTitle("")
         .navigationBarHidden(true)
-        .task(id: api.account.isLoggedIn) { await refresh() }
+        // 跟随 vin 变化刷新车况：登录瞬间车辆列表还没返回（vin 为空），
+        // 若只在 isLoggedIn 变化时拉一次，车况会永远停在 "--"。车辆列表写入真 vin 后这里会重新触发。
+        .task(id: "\(api.account.isLoggedIn)-\(vehicle.vin)") { await refresh() }
         .sheet(isPresented: $showMoreCommands) { moreCommandsSheet }
         .sheet(isPresented: $showPassword) {
             SecurityPasswordView {
