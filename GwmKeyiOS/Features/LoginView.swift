@@ -8,6 +8,9 @@ struct LoginView: View {
     @State private var codeSent = false
     @State private var busy = false
     @State private var message = ""
+    /// 服务端按手机号限流：60 秒内只能生成一次验证码，冷却期内禁止重复点击
+    @State private var cooldown = 0
+    private let cooldownSeconds = 60
 
     var body: some View {
         VStack(spacing: 22) {
@@ -31,14 +34,16 @@ struct LoginView: View {
                     Button {
                         Task { await sendCode() }
                     } label: {
-                        Text(codeSent ? "已发送" : "获取验证码")
+                        Text(cooldown > 0 ? "\(cooldown)s 后重发"
+                             : (codeSent ? "重新获取" : "获取验证码"))
                             .font(.footnote)
                     }
-                    .disabled(phone.count != 11 || busy)
+                    .disabled(phone.count != 11 || busy || cooldown > 0)
                 }
 
                 if !message.isEmpty {
-                    Text(message).font(.footnote).foregroundColor(.red)
+                    Text(message).font(.footnote)
+                        .foregroundColor(message.contains("失败") || message.contains("频繁") ? .red : .secondary)
                 }
 
                 Button {
@@ -61,6 +66,9 @@ struct LoginView: View {
             Spacer()
             Text("签名/上架由使用者自行配置").font(.caption2).foregroundColor(.secondary)
         }
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
+            if cooldown > 0 { cooldown -= 1 }
+        }
     }
 
     private func sendCode() async {
@@ -68,9 +76,17 @@ struct LoginView: View {
         do {
             try await api.sendSms(phone: phone)
             codeSent = true
-            message = "验证码已发送"
+            cooldown = cooldownSeconds
+            message = "验证码已发送，请注意查收短信（60 秒后可重发）"
         } catch {
-            message = error.localizedDescription
+            let text = error.localizedDescription
+            // 服务端限流：把原始 code 换成可操作的提示，并进入冷却
+            if text.contains("频繁") || text.contains("7000000") || text.contains("-6") {
+                message = "操作太频繁，请 60 秒后再试（同一号码 60 秒只能发一次）"
+                cooldown = cooldownSeconds
+            } else {
+                message = text
+            }
         }
         busy = false
     }
