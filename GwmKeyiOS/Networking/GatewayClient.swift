@@ -97,6 +97,12 @@ enum GatewayClient {
     static func variantEncrypt(password: String, variant: String) -> String? {
         let hex = MD5.hash(password)
         let raw = MD5.bytes(Array(password.utf8))
+        // 明文类变体：服务端报「安防密码格式错误」，可能它期望的是明文/纯 md5Hex 而非 AES 密文
+        // （APK SecToken.encryptWith 里有 plainmd5 / plainmd5up 模式）
+        if variant == "plain_md5" { return hex }                       // 32 位小写 md5
+        if variant == "plain_md5up" { return hex.uppercased() }        // 32 位大写 md5
+        if variant == "plain_pwd" { return password }                  // 原始 6 位密码
+        if variant == "b64_md5raw" { return Data(raw).base64EncodedString() } // 16 字节 digest 的 base64
         let data: [UInt8] = variant.hasPrefix("raw16") ? raw : Array(hex.utf8)
         let cbc = variant.contains("cbc")
         let noPad = variant.contains("nopad")
@@ -119,7 +125,9 @@ enum GatewayClient {
     }
 
     /// SecToken.VARIANTS 的尝试顺序
+    /// 明文类放最前：服务端报「安防密码格式错误」，优先验证明文/纯 md5 是否被接受
     static let variants = [
+        "plain_md5", "plain_md5up", "plain_pwd", "b64_md5raw",
         "ecb_nopad", "cbc_key_nopad", "cbc_zero_nopad", "ecb_p5",
         "cbc_key_p5", "cbc_zero_p5", "raw16_ecb_p5", "raw16_ecb_nopad"
     ]

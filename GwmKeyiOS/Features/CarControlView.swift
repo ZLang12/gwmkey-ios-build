@@ -301,25 +301,27 @@ struct CarControlView: View {
         let tw = textWidth(statusText, size: 15, bold: true, m: m) / m.s
         // r = (46, 19, 71 + measure + 46, 61) → 宽随文字测量变化
         let pillW = 71 + tw
+        // header 整体下移，避免大时钟与状态栏系统时间视觉重叠（安全区之上再留呼吸空间）
+        let ht: CGFloat = 14
         return ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 21 * m.s)
                 .fill(online ? Ink.pillBlue : Color.white)
                 .overlay(RoundedRectangle(cornerRadius: 21 * m.s)
                     .stroke(online ? Ink.pillBlue : Ink.pillEdge, lineWidth: 1 * m.s))
                 .frame(width: pillW * m.s, height: 42 * m.s)
-                .position(x: (46 + pillW / 2) * m.s, y: 40 * m.s)
+                .position(x: (46 + pillW / 2) * m.s, y: (40 + ht) * m.s)
             // 原蓝牙图标位 (77,40) 换成云图标
             Image(systemName: "cloud.fill")
                 .resizable().scaledToFit()
                 .frame(width: 30 * m.s, height: 24 * m.s)
                 .foregroundColor(online ? .white : Ink.pillText)
-                .position(x: 77 * m.s, y: 40 * m.s)
-            ctext(statusText, x: 101, baseline: 45.4, size: 15,
+                .position(x: 77 * m.s, y: (40 + ht) * m.s)
+            ctext(statusText, x: 101, baseline: 45.4 + ht, size: 15,
                   color: online ? .white : Ink.pillText, bold: true, m: m)
 
-            ctext(clockString(Date()), x: 240, baseline: 42, size: 33,
+            ctext(clockString(Date()), x: 240, baseline: 42 + ht, size: 33,
                   color: theme.dark ? theme.text : Ink.clock, bold: true, align: .center, m: m)
-            ctext(dateString(Date()), x: 240, baseline: 65, size: 12.5,
+            ctext(dateString(Date()), x: 240, baseline: 65 + ht, size: 12.5,
                   color: Ink.date, align: .center, m: m)
 
             Button { showSettings = true } label: {
@@ -331,7 +333,7 @@ struct CarControlView: View {
             }
             .buttonStyle(.plain)
             .frame(width: 48 * m.s, height: 48 * m.s)
-            .position(x: 428 * m.s, y: 40 * m.s)
+            .position(x: 428 * m.s, y: (40 + ht) * m.s)
         }
         .frame(width: 480 * m.s, height: m.h * m.s)
     }

@@ -342,8 +342,8 @@ final class APIClient: ObservableObject {
         guard !password.isEmpty else { throw APIError.securityToken("密码不能为空") }
         tokenDiag = ""
         var lastMsg = "未尝试"
-        // ecb_p5 已核实与 APK native（CryptoTool.aesEncryptStringWithBase64）算法一致，优先尝试
-        let order = ["ecb_p5"] + GatewayClient.variants.filter { $0 != "ecb_p5" }
+        // 服务端报「安防密码格式错误」：明文/纯 md5 变体优先，再试 8 种 AES 变体
+        let order = GatewayClient.variants
         for variant in order {
             guard let enc = GatewayClient.variantEncrypt(password: password, variant: variant),
                   !enc.isEmpty else {
@@ -461,20 +461,25 @@ final class APIClient: ObservableObject {
             let (data, resp) = try await session.data(for: req)
             guard let http = resp as? HTTPURLResponse else { throw APIError.noResponse }
             let text = String(data: data, encoding: .utf8) ?? ""
-            guard (200..<300).contains(http.statusCode) else {
-                throw APIError.http(http.statusCode, text)
-            }
-            if data.isEmpty { return [:] }
             var payload = text
             if text.hasPrefix("G_A("), let decrypted = GADecrypt.decrypt(text) {
                 payload = decrypted
             }
-            guard let d = payload.data(using: .utf8),
-                  let obj = try? JSONSerialization.jsonObject(with: d) else {
-                return ["raw": payload]
+            // 解析 JSON（网关远端对部分远控/令牌请求会返回 404 却带业务 SUCCESS body，
+            // 与 APK 一致：以 body 的 code 为准，而非 HTTP 状态码）
+            var parsed: [String: Any]? = nil
+            if let d = payload.data(using: .utf8),
+               let obj = try? JSONSerialization.jsonObject(with: d) {
+                if let dict = obj as? [String: Any] { parsed = dict }
+                else { parsed = ["data": obj] }
             }
-            if let dict = obj as? [String: Any] { return dict }
-            return ["data": obj]
+            if let dict = parsed { return dict }
+            // 非 JSON：交给上层判 HTTP 状态
+            guard (200..<300).contains(http.statusCode) else {
+                throw APIError.http(http.statusCode, text)
+            }
+            if data.isEmpty { return [:] }
+            return ["raw": payload]
         } catch let e as APIError {
             lastError = e.localizedDescription
             throw e
